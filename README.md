@@ -128,7 +128,7 @@ test/           tests (VS Code simulé) et générateur des exemples
 
 ### Intégration continue (`.github/workflows/ci.yml`)
 - À chaque push / pull request : tests sur Linux, Windows et macOS (Node 22), vérification de la synchronisation de `package.json` et de la syntaxe, puis construction du `.vsix` (téléchargeable dans les artefacts du run).
-- Sur un tag `vX.Y.Z` (égal à la version de `package.json`) : création d'une release GitHub avec le `.vsix` attaché.
+- Sur un tag `X.Y.Z` ou `vX.Y.Z` (égal à la version de `package.json`) : création d'une release GitHub avec le `.vsix` attaché.
   ```
   git tag v1.0.0 && git push origin v1.0.0
   ```
