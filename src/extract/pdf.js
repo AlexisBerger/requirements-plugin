@@ -72,7 +72,8 @@ async function pdfjsToText(buf, vendorDir) {
   const lib = await loadPdfjs(vendorDir);
   const task = lib.getDocument({
     data: new Uint8Array(buf),
-    cMapUrl: path.join(vendorDir, 'cmaps') + path.sep,
+    // PDF.js exige un « / » final, y compris sous Windows (les API fs de Node acceptent les « / »)
+    cMapUrl: path.join(vendorDir, 'cmaps').replace(/\\/g, '/') + '/',
     cMapPacked: true,
     isEvalSupported: false,
     disableFontFace: true,
