@@ -1,0 +1,8 @@
+.vscode/**
+test/**
+examples/**
+scripts/**
+jsconfig.json
+*.vsix
+.github/**
+.gitignore

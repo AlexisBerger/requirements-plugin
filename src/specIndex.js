@@ -1,0 +1,255 @@
+// @ts-check
+'use strict';
+
+const vscode = require('vscode');
+const path = require('path');
+const { SpecModel } = require('./core/model');
+const { parseRequirements } = require('./core/parser');
+const { extractText, SUPPORTED_EXT } = require('./extract');
+const { setting, coreOptions, PARSE_KEYS } = require('./config');
+
+/** @typedef {import('./core/model').Spec} Spec */
+
+/**
+ * Index des spécifications de l'espace de travail (+ fichiers ajoutés manuellement).
+ * Le texte extrait est mis en cache (clé : chemin + date de modification) : changer une regex
+ * ré-analyse instantanément sans relire les Word / PDF.
+ */
+class SpecIndex {
+  /** @param {vscode.ExtensionContext} context @param {vscode.OutputChannel} log */
+  constructor(context, log) {
+    this.context = context;
+    this.log = log;
+    this.model = new SpecModel();
+    /** @type {Map<string, { mtime: number, size: number, text: string }>} */
+    this.cache = new Map();
+    /** @type {vscode.EventEmitter<void>} */
+    this._onDidChange = new vscode.EventEmitter();
+    this.onDidChange = this._onDidChange.event;
+    /** @type {Promise<void>} */
+    this.ready = Promise.resolve();
+    this.indexing = false;
+    /** @type {vscode.Disposable[]} */
+    this.disposables = [this._onDidChange];
+    /** @type {vscode.FileSystemWatcher | undefined} */
+    this.watcher = undefined;
+    /** @type {Map<string, NodeJS.Timeout>} */
+    this.pending = new Map();
+    /** @type {Map<string, Spec>} Documents analysés hors index (comparaisons) */
+    this.standalone = new Map();
+    this.vendorDir = path.join(context.extensionPath, 'vendor', 'pdfjs');
+    this.applyOptions(false);
+
+    this.disposables.push(vscode.workspace.onDidChangeConfiguration(e => {
+      if (e.affectsConfiguration('specNav.files') || e.affectsConfiguration('specNav.extraction.pdfEngine') ||
+          e.affectsConfiguration('specNav.extraction.pdftotextPath') || e.affectsConfiguration('specNav.extraction.libreOfficePath')) {
+        const force = !e.affectsConfiguration('specNav.files');
+        this.watch();
+        this.refresh({ force });
+      } else if (PARSE_KEYS.some(k => e.affectsConfiguration(k))) {
+        if (this.applyOptions(true)) this._onDidChange.fire();
+      }
+    }));
+    this.disposables.push(vscode.workspace.onDidChangeWorkspaceFolders(() => { this.watch(); this.refresh(); }));
+  }
+
+  /** Applique les options utilisateur ; retourne false si une regex est invalide. */
+  applyOptions(reparse) {
+    const opts = coreOptions();
+    try {
+      // Vérifie la validité des regex avant de les appliquer
+      parseRequirements('', opts);
+      if (reparse) this.model.reparseAll(opts); else this.model.options = opts;
+      return true;
+    } catch (e) {
+      const msg = /** @type {Error} */ (e).message;
+      this.log.appendLine(`[config] ${msg}`);
+      vscode.window.showErrorMessage(`Spec Navigator : ${msg}`, 'Ouvrir les paramètres')
+        .then(a => a && vscode.commands.executeCommand('specNav.openSettings'));
+      return false;
+    }
+  }
+
+  get externalFiles() {
+    return /** @type {string[]} */ (this.context.workspaceState.get('specNav.externalFiles', []));
+  }
+
+  async setExternalFiles(/** @type {string[]} */ list) {
+    await this.context.workspaceState.update('specNav.externalFiles', [...new Set(list)]);
+  }
+
+  /** Surveille les fichiers correspondant à specNav.files.include. */
+  watch() {
+    this.watcher?.dispose();
+    const include = /** @type {string} */ (setting('files.include'));
+    this.watcher = vscode.workspace.createFileSystemWatcher(include);
+    const schedule = (/** @type {vscode.Uri} */ uri, /** @type {() => Promise<void>} */ fn) => {
+      const k = uri.toString();
+      clearTimeout(this.pending.get(k));
+      this.pending.set(k, setTimeout(() => { this.pending.delete(k); fn().catch(e => this.log.appendLine(String(e))); }, 800));
+    };
+    this.watcher.onDidChange(uri => schedule(uri, async () => {
+      if (!this.model.specs.has(uri.toString())) return;
+      await this.loadOne(uri, false, true);
+      this.model.rebuild();
+      this._onDidChange.fire();
+    }));
+    this.watcher.onDidCreate(uri => schedule(vscode.Uri.parse('specnav-refresh:all'), () => this.refresh()));
+    this.watcher.onDidDelete(uri => {
+      if (this.model.specs.has(uri.toString()) && !this.externalFiles.includes(uri.toString())) {
+        this.model.removeSpec(uri.toString());
+        this.model.rebuild();
+        this._onDidChange.fire();
+      }
+    });
+  }
+
+  /**
+   * (Ré)indexe l'espace de travail et les fichiers externes.
+   * @param {{ force?: boolean, notify?: boolean }} [opts]
+   */
+  refresh(opts = {}) {
+    this.ready = this.ready.then(() => this._refresh(opts)).catch(e => {
+      this.log.appendLine(`[index] ${/** @type {Error} */ (e).stack || e}`);
+    });
+    return this.ready;
+  }
+
+  async _refresh({ force = false, notify = false } = {}) {
+    this.indexing = true;
+    this._onDidChange.fire();
+    const t0 = Date.now();
+    try {
+      await vscode.window.withProgress({
+        location: notify ? vscode.ProgressLocation.Notification : vscode.ProgressLocation.Window,
+        title: 'Indexation des spécifications'
+      }, async progress => {
+        const include = /** @type {string} */ (setting('files.include'));
+        const exclude = /** @type {string} */ (setting('files.exclude'));
+        const found = vscode.workspace.workspaceFolders?.length ? await vscode.workspace.findFiles(include, exclude || undefined) : [];
+        const external = this.externalFiles.map(s => vscode.Uri.parse(s));
+        /** @type {Map<string, { uri: vscode.Uri, external: boolean }>} */
+        const all = new Map();
+        for (const u of found) all.set(u.toString(), { uri: u, external: false });
+        for (const u of external) if (!all.has(u.toString())) all.set(u.toString(), { uri: u, external: true });
+
+        for (const k of [...this.model.specs.keys()]) if (!all.has(k)) this.model.removeSpec(k);
+        let done = 0;
+        const items = [...all.values()];
+        await pool(items, 4, async it => {
+          await this.loadOne(it.uri, it.external, force);
+          done++;
+          progress.report({ message: `${done}/${items.length}`, increment: 100 / Math.max(1, items.length) });
+        });
+        this.model.rebuild();
+      });
+    } finally {
+      this.indexing = false;
+    }
+    const n = this.model.allRequirements().length;
+    this.log.appendLine(`[index] ${this.model.specs.size} document(s), ${n} exigence(s) en ${Date.now() - t0} ms`);
+    this._onDidChange.fire();
+    if (notify) vscode.window.setStatusBarMessage(`Spec Navigator : ${n} exigence(s) dans ${this.model.specs.size} document(s)`, 5000);
+  }
+
+  /** Nom affiché d'un document. */
+  displayName(/** @type {vscode.Uri} */ uri, external = false) {
+    return external || !vscode.workspace.getWorkspaceFolder(uri) ? path.basename(uri.fsPath) : vscode.workspace.asRelativePath(uri, false);
+  }
+
+  /** Extrait le texte d'un fichier (avec cache). */
+  async getText(/** @type {vscode.Uri} */ uri, force = false) {
+    const stat = await vscode.workspace.fs.stat(uri);
+    const k = uri.toString();
+    const c = this.cache.get(k);
+    if (!force && c && c.mtime === stat.mtime && c.size === stat.size) return c.text;
+    const text = await extractText(uri.fsPath, {
+      vendorDir: this.vendorDir,
+      pdfEngine: /** @type {string} */ (setting('extraction.pdfEngine')),
+      pdftotextPath: /** @type {string} */ (setting('extraction.pdftotextPath')),
+      libreOfficePath: /** @type {string} */ (setting('extraction.libreOfficePath'))
+    });
+    this.cache.set(k, { mtime: stat.mtime, size: stat.size, text });
+    return text;
+  }
+
+  async loadOne(/** @type {vscode.Uri} */ uri, external, force = false) {
+    const key = uri.toString();
+    const name = this.displayName(uri, external);
+    try {
+      const text = await this.getText(uri, force);
+      this.model.setSpec(key, { name, path: uri.fsPath, text, external });
+    } catch (e) {
+      const msg = /** @type {Error} */ (e).message;
+      this.log.appendLine(`[extraction] ${uri.fsPath} : ${msg}`);
+      this.model.setError(key, { name, path: uri.fsPath, external }, msg);
+    }
+  }
+
+  /** Ajoute des fichiers à l'index (hors espace de travail possible). */
+  async addFiles(/** @type {vscode.Uri[]} */ uris) {
+    const ext = this.externalFiles;
+    for (const u of uris) {
+      if (!SUPPORTED_EXT.has(path.extname(u.fsPath).toLowerCase())) {
+        vscode.window.showWarningMessage(`Format non pris en charge : ${path.basename(u.fsPath)}`);
+        continue;
+      }
+      if (!this.model.specs.has(u.toString())) ext.push(u.toString());
+    }
+    await this.setExternalFiles(ext);
+    await this.refresh();
+  }
+
+  async removeFile(/** @type {string} */ key) {
+    await this.setExternalFiles(this.externalFiles.filter(k => k !== key));
+    this.model.removeSpec(key);
+    this.model.rebuild();
+    this._onDidChange.fire();
+  }
+
+  /**
+   * Retourne la spécification d'un fichier : depuis l'index, sinon analysée à la volée
+   * (utile pour comparer une version qui n'est pas dans l'espace de travail).
+   * @returns {Promise<Spec>}
+   */
+  async getSpec(/** @type {vscode.Uri} */ uri) {
+    await this.ready;
+    const indexed = this.model.specs.get(uri.toString());
+    if (indexed) {
+      if (indexed.error) throw new Error(indexed.error);
+      return indexed;
+    }
+    const text = await this.getText(uri);
+    const parsed = parseRequirements(text, this.model.options);
+    /** @type {Spec} */
+    const spec = { key: uri.toString(), name: path.basename(uri.fsPath), path: uri.fsPath, text, ...parsed, byId: new Map() };
+    for (const r of spec.requirements) {
+      r.specKey = spec.key; r.uid = `${spec.key}#${r.id}`;
+      if (!spec.byId.has(r.id)) spec.byId.set(r.id, r);
+    }
+    this.standalone.set(spec.key, spec);
+    return spec;
+  }
+
+  /** Spécification indexée ou analysée à la volée, par clé. */
+  specByKey(/** @type {string} */ key) {
+    return this.model.specs.get(key) || this.standalone.get(key);
+  }
+
+  dispose() {
+    this.watcher?.dispose();
+    for (const t of this.pending.values()) clearTimeout(t);
+    vscode.Disposable.from(...this.disposables).dispose();
+  }
+}
+
+/** Exécute fn sur items avec une concurrence limitée. */
+async function pool(/** @type {any[]} */ items, /** @type {number} */ n, /** @type {(x: any) => Promise<void>} */ fn) {
+  let i = 0;
+  const workers = Array.from({ length: Math.min(n, items.length) }, async () => {
+    while (i < items.length) await fn(items[i++]);
+  });
+  await Promise.all(workers);
+}
+
+module.exports = { SpecIndex };

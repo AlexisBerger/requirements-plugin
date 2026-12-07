@@ -1,0 +1,139 @@
+// @ts-check
+'use strict';
+
+const path = require('path');
+const { pathToFileURL } = require('url');
+const { execFile } = require('child_process');
+
+/** @type {Promise<any> | null} */
+let pdfjsPromise = null;
+
+/**
+ * PDF.js instancie DOMMatrix au chargement du module (pour le rendu canvas). L'hôte d'extensions
+ * VS Code n'a pas de DOM : une implémentation minimale suffit pour l'extraction de texte.
+ */
+function ensureDomMatrix() {
+  const g = /** @type {any} */ (globalThis);
+  if (g.DOMMatrix) return;
+  class DOMMatrix {
+    constructor(init) {
+      const m = Array.isArray(init) || ArrayBuffer.isView(init) ? Array.from(/** @type {any} */ (init)) : [1, 0, 0, 1, 0, 0];
+      [this.a, this.b, this.c, this.d, this.e, this.f] = m.length >= 6 ? m : [1, 0, 0, 1, 0, 0];
+    }
+    get is2D() { return true; }
+    get isIdentity() { return this.a === 1 && this.b === 0 && this.c === 0 && this.d === 1 && this.e === 0 && this.f === 0; }
+    multiplySelf(o) {
+      const { a, b, c, d, e, f } = this;
+      this.a = a * o.a + c * o.b; this.b = b * o.a + d * o.b;
+      this.c = a * o.c + c * o.d; this.d = b * o.c + d * o.d;
+      this.e = a * o.e + c * o.f + e; this.f = b * o.e + d * o.f + f;
+      return this;
+    }
+    preMultiplySelf(o) { const t = new DOMMatrix([o.a, o.b, o.c, o.d, o.e, o.f]).multiplySelf(this); Object.assign(this, t); return this; }
+    multiply(o) { return new DOMMatrix([this.a, this.b, this.c, this.d, this.e, this.f]).multiplySelf(o); }
+    translateSelf(x = 0, y = 0) { return this.multiplySelf({ a: 1, b: 0, c: 0, d: 1, e: x, f: y }); }
+    translate(x, y) { return this.multiply({ a: 1, b: 0, c: 0, d: 1, e: x || 0, f: y || 0 }); }
+    scaleSelf(sx = 1, sy = sx) { return this.multiplySelf({ a: sx, b: 0, c: 0, d: sy, e: 0, f: 0 }); }
+    scale(sx = 1, sy = sx) { return this.multiply({ a: sx, b: 0, c: 0, d: sy, e: 0, f: 0 }); }
+    invertSelf() {
+      const { a, b, c, d, e, f } = this; const det = a * d - b * c || 1;
+      this.a = d / det; this.b = -b / det; this.c = -c / det; this.d = a / det;
+      this.e = (c * f - d * e) / det; this.f = (b * e - a * f) / det;
+      return this;
+    }
+    inverse() { return new DOMMatrix([this.a, this.b, this.c, this.d, this.e, this.f]).invertSelf(); }
+    transformPoint(p = {}) { const x = p.x || 0, y = p.y || 0; return { x: this.a * x + this.c * y + this.e, y: this.b * x + this.d * y + this.f, z: 0, w: 1 }; }
+  }
+  g.DOMMatrix = DOMMatrix;
+}
+
+function loadPdfjs(/** @type {string} */ vendorDir) {
+  if (!pdfjsPromise) {
+    ensureDomMatrix();
+    // PDF.js avertit (console.log) de l'absence de @napi-rs/canvas, inutile pour extraire du texte
+    const log = console.log, warn = console.warn;
+    const filter = (/** @type {Function} */ fn) => (/** @type {any[]} */ ...args) => { if (!/^Warning: Cannot (load|polyfill)/.test(String(args[0]))) fn(...args); };
+    console.log = filter(log); console.warn = filter(warn);
+    // Import dynamique d'un module ESM depuis CommonJS (Node ≥ 18 / Electron)
+    pdfjsPromise = import(pathToFileURL(path.join(vendorDir, 'pdf.min.mjs')).href).then((/** @type {any} */ lib) => {
+      lib.GlobalWorkerOptions.workerSrc = pathToFileURL(path.join(vendorDir, 'pdf.worker.min.mjs')).href;
+      return lib;
+    }).finally(() => { console.log = log; console.warn = warn; });
+    pdfjsPromise.catch(() => { pdfjsPromise = null; });
+  }
+  return pdfjsPromise;
+}
+
+/**
+ * Extraction via PDF.js (embarqué) avec reconstitution des lignes à partir des coordonnées.
+ * @param {Buffer} buf @param {string} vendorDir
+ */
+async function pdfjsToText(buf, vendorDir) {
+  const lib = await loadPdfjs(vendorDir);
+  const task = lib.getDocument({
+    data: new Uint8Array(buf),
+    cMapUrl: path.join(vendorDir, 'cmaps') + path.sep,
+    cMapPacked: true,
+    isEvalSupported: false,
+    disableFontFace: true,
+    useSystemFonts: false,
+    verbosity: 0
+  });
+  const doc = await task.promise;
+  /** @type {string[]} */ const lines = [];
+  try {
+    for (let p = 1; p <= doc.numPages; p++) {
+      const page = await doc.getPage(p);
+      const tc = await page.getTextContent();
+      let line = '', lastY = /** @type {number|null} */ (null), lastEnd = /** @type {number|null} */ (null);
+      const flush = () => { lines.push(line.replace(/\s+$/, '')); line = ''; lastY = null; lastEnd = null; };
+      for (const it of tc.items) {
+        if (!('str' in it)) continue;
+        const [, , c, d, x, y] = it.transform;
+        const h = Math.hypot(c, d) || it.height || 10;
+        if (it.str === '') { if (it.hasEOL && line) flush(); continue; }
+        if (lastY !== null && Math.abs(y - lastY) > h * 0.5) flush();
+        else if (lastEnd !== null && x - lastEnd > h * 0.2 && !/\s$/.test(line) && !/^\s/.test(it.str)) line += ' ';
+        line += it.str;
+        lastY = y; lastEnd = x + (it.width || 0);
+        if (it.hasEOL) flush();
+      }
+      if (line) flush();
+      lines.push('');
+      page.cleanup();
+    }
+  } finally {
+    await task.destroy();
+  }
+  return lines.join('\n');
+}
+
+/** Extraction via l'outil pdftotext (poppler) s'il est installé. */
+function pdftotextToText(/** @type {string} */ file, exe = 'pdftotext') {
+  return new Promise((resolve, reject) => {
+    execFile(exe || 'pdftotext', ['-enc', 'UTF-8', '-nopgbrk', file, '-'], { maxBuffer: 256 * 1024 * 1024 }, (err, stdout) => {
+      if (err) reject(new Error(`pdftotext : ${err.message}`)); else resolve(stdout);
+    });
+  });
+}
+
+/**
+ * @param {string} file @param {Buffer} buf
+ * @param {{ pdfEngine?: string, pdftotextPath?: string, vendorDir: string }} opts
+ */
+async function pdfToText(file, buf, opts) {
+  const engine = opts.pdfEngine || 'auto';
+  if (engine === 'pdftotext') return pdftotextToText(file, opts.pdftotextPath);
+  try {
+    return await pdfjsToText(buf, opts.vendorDir);
+  } catch (e) {
+    if (engine === 'pdfjs') throw e;
+    try {
+      return await pdftotextToText(file, opts.pdftotextPath);
+    } catch (e2) {
+      throw new Error(`Lecture PDF impossible. PDF.js : ${/** @type {Error} */ (e).message} — ${/** @type {Error} */ (e2).message}`);
+    }
+  }
+}
+
+module.exports = { pdfToText, pdfjsToText, pdftotextToText };

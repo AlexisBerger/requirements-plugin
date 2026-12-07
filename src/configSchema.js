@@ -1,0 +1,76 @@
+// @ts-check
+'use strict';
+
+const { DEFAULT_OPTIONS: D } = require('./core/defaults');
+
+/**
+ * Schéma des paramètres `specNav.*`.
+ * `option` : nom de l'option correspondante pour le parseur / le diff (src/core).
+ * Ce tableau est la source de vérité : `node scripts/sync-package.js` recopie la section
+ * contributes.configuration de package.json à partir de lui.
+ */
+const SETTINGS = [
+  // --- Délimitation des exigences
+  { key: 'requirement.startPattern', option: 'startPattern', type: 'string', default: D.startPattern, order: 1,
+    md: 'Regex de la **ligne d\'en-tête** d\'une exigence. Groupes nommés `id` (obligatoire) et `title` (optionnel) — à défaut, groupes 1 et 2.\n\nDéfaut : `[REQ-001] Titre`.' },
+  { key: 'requirement.endPattern', option: 'endPattern', type: 'string', default: D.endPattern, order: 2,
+    md: 'Regex de la **ligne de fin** d\'une exigence (défaut : `[ReqEnd]`).' },
+  { key: 'requirement.attributePattern', option: 'attributePattern', type: 'string', default: D.attributePattern, order: 3,
+    md: 'Regex d\'une **ligne d\'attribut** (groupes nommés `key` et `value`). Séparateurs reconnus par défaut : `:` `=` `|` (cellules de tableau Word) et tabulation.' },
+  { key: 'requirement.attributesStartPattern', option: 'attributesStartPattern', type: 'string', default: D.attributesStartPattern, order: 4,
+    md: 'Regex optionnelle d\'un **marqueur** séparant le texte des attributs (ex. `Attributs :`). Laisser vide pour la désactiver.' },
+  { key: 'requirement.trailingAttributes', option: 'trailingAttributes', type: 'boolean', default: D.trailingAttributes, order: 5,
+    md: 'Sans marqueur, considérer les **dernières lignes** de l\'exigence qui correspondent à `attributePattern` comme ses attributs.' },
+  { key: 'requirement.referencePattern', option: 'referencePattern', type: 'string', default: D.referencePattern, order: 6,
+    md: 'Regex des **identifiants cités** dans une exigence (références vers d\'autres exigences). Groupe nommé `id` (ou la correspondance entière).' },
+  { key: 'requirement.regexFlags', option: 'regexFlags', type: 'string', default: D.regexFlags, order: 7,
+    md: 'Drapeaux appliqués à toutes les regex ci-dessus, ex. `i` (insensible à la casse) ou `u` (Unicode).' },
+  { key: 'requirement.allowImplicitEnd', option: 'allowImplicitEnd', type: 'boolean', default: D.allowImplicitEnd, order: 8,
+    md: 'Si le marqueur de fin manque, un nouvel en-tête ferme l\'exigence en cours (un avertissement est émis). Sinon l\'en-tête est traité comme du texte.' },
+  { key: 'requirement.titleOnNextLine', option: 'titleOnNextLine', type: 'boolean', default: D.titleOnNextLine, order: 9,
+    md: 'Si l\'en-tête ne contient pas de titre, utiliser la première ligne non vide qui suit.' },
+  { key: 'references.matchKnownIds', option: 'matchKnownIds', type: 'boolean', default: D.matchKnownIds, order: 10,
+    md: 'Détecter aussi comme références tous les identifiants **connus** cités dans le texte, même s\'ils ne respectent pas `referencePattern`.' },
+  { key: 'references.unresolvedRequireKnownPrefix', option: 'unresolvedRequireKnownPrefix', type: 'boolean', default: D.unresolvedRequireKnownPrefix, order: 11,
+    md: 'Ne signaler une référence introuvable que si son préfixe existe déjà (ex. `SRS-NAV-099` si des `SRS-NAV-xxx` existent). Évite les faux positifs comme `AES-256` ou `ISO-9001`.' },
+  { key: 'references.preferLatestVersion', option: 'preferLatestVersion', type: 'boolean', default: D.preferLatestVersion, order: 11.5,
+    md: 'Si un identifiant est défini dans plusieurs **versions** d\'un même document (ex. `SRS_v1.docx` et `SRS_v2.docx`), les références pointent uniquement vers la plus récente (tri naturel des noms de fichier).' },
+  { key: 'extraction.ignoreLinePatterns', option: 'ignoreLinePatterns', type: 'array', items: { type: 'string' }, default: D.ignoreLinePatterns, order: 12,
+    md: 'Regex de lignes à ignorer dans le contenu des exigences (numéros de page, en-têtes / pieds de page répétés des PDF…).' },
+  // --- Fichiers
+  { key: 'files.include', type: 'string', default: '**/*.{docx,docm,pdf}', order: 20,
+    md: 'Motif glob des spécifications indexées dans l\'espace de travail. Ajoutez `txt`, `md`, `doc`, `odt` ou `rtf` si besoin (les trois derniers via LibreOffice).' },
+  { key: 'files.exclude', type: 'string', default: '**/{node_modules,.git,.vscode-test,out,dist}/**', order: 21,
+    md: 'Motif glob des fichiers à exclure de l\'indexation.' },
+  { key: 'files.indexOnStartup', type: 'boolean', default: true, order: 22,
+    md: 'Indexer automatiquement les spécifications à l\'ouverture de l\'espace de travail.' },
+  // --- Extraction
+  { key: 'extraction.pdfEngine', type: 'string', enum: ['auto', 'pdfjs', 'pdftotext'], default: 'auto', order: 30,
+    enumDescriptions: ['PDF.js (embarqué), puis pdftotext en secours', 'PDF.js uniquement', 'pdftotext (poppler) uniquement'],
+    md: 'Moteur d\'extraction du texte des PDF.' },
+  { key: 'extraction.pdftotextPath', type: 'string', default: 'pdftotext', order: 31,
+    md: 'Chemin de l\'exécutable `pdftotext` (poppler-utils / Xpdf).' },
+  { key: 'extraction.libreOfficePath', type: 'string', default: '', order: 32,
+    md: 'Chemin de LibreOffice (`soffice`) pour lire les formats `.doc`, `.odt`, `.rtf`. Vide = désactivé.' },
+  // --- Comparaison
+  { key: 'diff.granularity', option: 'diffGranularity', type: 'string', enum: ['sentence', 'line'], default: D.diffGranularity, order: 40,
+    enumDescriptions: ['Texte re-segmenté en phrases : insensible aux retours à la ligne (recommandé pour les PDF)', 'Lignes / paragraphes tels qu\'extraits'],
+    md: 'Unité de comparaison du texte des exigences.' },
+  { key: 'diff.ignoreWhitespace', option: 'diffIgnoreWhitespace', type: 'boolean', default: D.diffIgnoreWhitespace, order: 41,
+    md: 'Ignorer les différences d\'espaces.' },
+  { key: 'diff.ignoreCase', option: 'diffIgnoreCase', type: 'boolean', default: D.diffIgnoreCase, order: 42,
+    md: 'Ignorer les différences de casse.' },
+  { key: 'diff.contextLines', option: 'diffContextLines', type: 'number', default: D.diffContextLines, order: 43,
+    md: 'Lignes de contexte autour des modifications dans l\'export `.diff`.' },
+  { key: 'diff.showUnchanged', type: 'boolean', default: false, order: 44,
+    md: 'Afficher par défaut les exigences inchangées dans le rapport de comparaison.' },
+  // --- Navigation / affichage
+  { key: 'diagnostics.unresolvedReferences', type: 'string', enum: ['off', 'hint', 'information', 'warning', 'error'], default: 'warning', order: 50,
+    md: 'Gravité des diagnostics pour les références vers des exigences introuvables.' },
+  { key: 'navigation.enableInAllFiles', type: 'boolean', default: true, order: 51,
+    md: 'Activer survol et « Atteindre la définition » (F12) sur les identifiants d\'exigence dans **tous** les fichiers (code source, Markdown…), pour la traçabilité.' },
+  { key: 'graph.showUnresolved', type: 'boolean', default: true, order: 52,
+    md: 'Afficher dans le graphe les références introuvables (nœuds en pointillés).' }
+];
+
+module.exports = { SETTINGS };

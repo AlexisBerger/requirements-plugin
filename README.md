@@ -1,0 +1,134 @@
+# Spec Navigator — exigences Word & PDF pour VS Code
+
+[![CI](https://github.com/AlexisBerger/requirements-plugin/actions/workflows/ci.yml/badge.svg)](https://github.com/AlexisBerger/requirements-plugin/actions/workflows/ci.yml)
+
+Extension VS Code pour travailler avec des documents de spécification au format **Word (.docx)** et **PDF** :
+
+- **indexe les exigences** de tous les documents de l'espace de travail, selon des **expressions régulières configurables** ;
+- **compare deux versions** d'une spécification exigence par exigence, dans un style `git diff` (ajoutées, modifiées, supprimées, renommées, déplacées) ;
+- **navigue dans la traçabilité** entre spécifications (identifiants cités dans le contenu des exigences), notamment via un **graphe interactif**.
+
+Aucune dépendance à installer : la lecture des .docx est intégrée et PDF.js est embarqué.
+
+---
+
+## Installation
+
+- **Depuis le fichier `.vsix`** : vue Extensions → menu `…` → *Installer depuis le VSIX…*, ou
+  `code --install-extension spec-navigator-1.0.0.vsix`
+- **En développement** : ouvrir ce dossier dans VS Code puis `F5` (lance une fenêtre avec le dossier `examples/`).
+
+VS Code ≥ 1.85. Pour les PDF, PDF.js est utilisé ; si l'hôte d'extensions est trop ancien pour lui, l'extension se rabat sur `pdftotext` (poppler-utils) s'il est installé.
+
+## Format des exigences (par défaut)
+
+```
+[SRS-NAV-001] Algorithme de routage          ← en-tête : [Identifiant] Titre
+Le logiciel doit calculer l'itinéraire…      ← texte (une ou plusieurs lignes)
+Il respecte SYS-001.                         ← un identifiant cité = une référence
+Priorité : Haute                             ← attributs « clé : valeur »
+Statut : Validé
+Parent : SYS-001                             ← (les références dans les attributs comptent aussi)
+[ReqEnd]                                     ← fin
+```
+
+Les attributs sont reconnus :
+- en fin d'exigence, sous la forme `clé : valeur`, `clé = valeur`, `clé<tab>valeur` ;
+- dans un **tableau Word à 2 colonnes** (rendu `clé | valeur`) ;
+- après un marqueur `Attributs :` (tout ce qui suit est un attribut).
+
+Le dossier `examples/` contient 5 spécifications d'exemple (3 Word, 2 PDF) dont deux versions de la même SRS.
+
+## Configuration des expressions régulières
+
+Tous les paramètres sont sous `specNav.*` (commande **Spec : Paramètres de Spec Navigator**). Ils peuvent être définis par projet dans `.vscode/settings.json`. Un changement de regex ré-analyse instantanément les documents (le texte extrait est en cache).
+
+| Paramètre | Rôle | Groupes |
+|---|---|---|
+| `specNav.requirement.startPattern` | ligne d'en-tête | `id` (obligatoire), `title` |
+| `specNav.requirement.endPattern` | ligne de fin | — |
+| `specNav.requirement.attributePattern` | ligne d'attribut | `key`, `value` |
+| `specNav.requirement.attributesStartPattern` | marqueur optionnel avant les attributs | — |
+| `specNav.requirement.referencePattern` | identifiants cités (références) | `id` |
+| `specNav.requirement.regexFlags` | drapeaux communs (`i`, `u`…) | — |
+| `specNav.extraction.ignoreLinePatterns` | lignes ignorées (pieds de page PDF…) | — |
+
+Sans groupes nommés, le groupe 1 est l'identifiant et le groupe 2 le titre (resp. clé / valeur).
+
+Exemple pour un format `REQ_0012 - Titre` … `END` avec des attributs `@clé: valeur` :
+
+```jsonc
+{
+  "specNav.requirement.startPattern": "^(?<id>REQ_\\d{4})\\s+-\\s+(?<title>.+)$",
+  "specNav.requirement.endPattern": "^END$",
+  "specNav.requirement.attributePattern": "^@(?<key>\\w+):\\s*(?<value>.+)$",
+  "specNav.requirement.referencePattern": "(?<id>(?:REQ|SYS)_\\d{4})"
+}
+```
+
+Autres options utiles :
+
+- `references.matchKnownIds` : tout identifiant d'exigence **connu** cité dans un texte est une référence, même s'il ne respecte pas `referencePattern`.
+- `references.unresolvedRequireKnownPrefix` : une référence introuvable n'est signalée que si sa famille existe (`SRS-NAV-099` oui, `AES-256` ou `ISO-9001` non).
+- `references.preferLatestVersion` : si `SRS_v1.docx` et `SRS_v2.docx` sont indexés, les références pointent vers la v2.
+- `requirement.allowImplicitEnd` : un `[ReqEnd]` oublié est toléré (avertissement) au lieu d'absorber l'exigence suivante.
+- `files.include` / `files.exclude` : quels fichiers indexer (défaut `**/*.{docx,docm,pdf}`).
+
+## Utilisation
+
+### Vue « Spécifications » (barre d'activité)
+Documents → exigences → attributs, **Références** (→) et **Citée par** (←). Un clic ouvre le **texte extrait** du document sur l'exigence. Les documents hors espace de travail s'ajoutent avec `+`.
+
+### Texte extrait (document virtuel en lecture seule)
+- **Survol** d'un identifiant : titre, texte, attributs, liens ;
+- **F12 / Ctrl+clic** : aller à la définition (aperçu avec `Alt+F12`) ;
+- **Maj+F12** : toutes les exigences qui citent cet identifiant ;
+- **Plan** (Outline), fil d'Ariane, `Ctrl+Maj+O` ; **`Ctrl+T`** : recherche dans toutes les spécifications ;
+- **CodeLens** au-dessus de chaque exigence : références, citations, graphe ;
+- **Problèmes** : `[ReqEnd]` manquant, doublons, références introuvables.
+
+Le survol et F12 fonctionnent aussi dans le code source et le Markdown (`navigation.enableInAllFiles`) : pratique pour la traçabilité code → exigences.
+
+### Comparer deux versions
+- Explorateur : sélectionner deux fichiers → **Comparer les spécifications sélectionnées**, ou clic droit → **Comparer avec…** ;
+- ou commande **Spec : Comparer deux versions d'une spécification…**.
+
+La version la plus ancienne est déduite du nom (`v1` < `v2`), sinon de la date ; bouton **Inverser** au besoin.
+Le rapport affiche un sommaire, des filtres par statut, les vues **unifiée** et **côte à côte**, le surlignage **mot à mot**, et permet d'exporter un **`.diff`** (format git), un **CSV** (Excel), ou d'ouvrir l'**éditeur de diff natif** de VS Code.
+Le mode `diff.granularity = sentence` (défaut) compare phrase par phrase : les retours à la ligne différents d'un PDF à l'autre ne créent pas de faux changements.
+
+### Graphe de traçabilité
+**Spec : Afficher le graphe de traçabilité** (ou CodeLens « Graphe », clic droit → *Afficher dans le graphe*).
+- vue **Exigences** (couleur = document) ou **Documents** (liens agrégés avec leur nombre) ;
+- clic : détail de l'exigence et de ses liens ; double-clic : ouvrir dans le document ;
+- **Voisinage** : n'afficher que les exigences à N niveaux de la sélection, dans un sens ou les deux ;
+- filtres par document, références introuvables (pointillés), nœuds isolés ; export **SVG / PNG**.
+
+## Limites connues
+- PDF scannés (images) : pas d'OCR.
+- PDF multi-colonnes : l'ordre de lecture dépend du PDF ; essayer `extraction.pdfEngine = pdftotext`.
+- La numérotation automatique Word (listes, titres) n'est pas extraite ; les en-têtes / pieds de page Word sont ignorés.
+- `.doc`, `.odt`, `.rtf` nécessitent LibreOffice (`extraction.libreOfficePath`).
+- Une exigence entièrement contenue dans une seule ligne de tableau multi-colonnes n'est pas découpée.
+
+## Développement
+
+```
+src/core/       parseur, modèle de traçabilité, diff — sans dépendance à VS Code
+src/extract/    lecture .docx (ZIP + XML), PDF (PDF.js / pdftotext), LibreOffice
+src/            extension : index, arbre, fournisseurs de langage, commandes
+src/ui/         panneaux webview (graphe, diff) ; media/ : leur code et styles
+vendor/pdfjs/   PDF.js (Apache-2.0)
+test/           tests (VS Code simulé) et générateur des exemples
+```
+
+- `npm test` : 19 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
+- `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
+- `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
+
+### Intégration continue (`.github/workflows/ci.yml`)
+- À chaque push / pull request : tests sur Linux, Windows et macOS (Node 22), vérification de la synchronisation de `package.json` et de la syntaxe, puis construction du `.vsix` (téléchargeable dans les artefacts du run).
+- Sur un tag `vX.Y.Z` (égal à la version de `package.json`) : création d'une release GitHub avec le `.vsix` attaché.
+  ```
+  git tag v1.0.0 && git push origin v1.0.0
+  ```

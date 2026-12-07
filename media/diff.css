@@ -1,0 +1,90 @@
+body { display: flex; flex-direction: column; overflow: hidden; }
+#app { display: flex; flex-direction: column; height: 100vh; }
+header.top {
+  padding: 10px 14px 8px; border-bottom: 1px solid var(--vscode-panel-border, #333);
+  background: var(--vscode-sideBar-background, transparent); display: flex; flex-direction: column; gap: 8px;
+}
+.files { display: flex; align-items: center; gap: 10px; font-size: 14px; flex-wrap: wrap; }
+.file { font-family: var(--vscode-editor-font-family, monospace); padding: 2px 8px; border-radius: 3px; }
+.file.old { background: var(--vscode-diffEditor-removedLineBackground, rgba(255,0,0,.15)); }
+.file.new { background: var(--vscode-diffEditor-insertedLineBackground, rgba(0,255,0,.12)); }
+.arrow { color: var(--vscode-descriptionForeground, #999); }
+.row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.spacer { flex: 1; }
+#q { width: 280px; }
+.seg { display: inline-flex; }
+.seg button:first-child { border-radius: 2px 0 0 2px; }
+.seg button:last-child { border-radius: 0 2px 2px 0; }
+.chip { display: inline-flex; align-items: center; gap: 4px; border-radius: 10px; padding: 1px 8px; font-size: 12px; }
+.chip.filter { opacity: .45; }
+.chip.filter.on { opacity: 1; }
+.chip.part { background: var(--vscode-badge-background, #4d4d4d); color: var(--vscode-badge-foreground, #fff); border-radius: 9px; padding: 0 7px; font-size: 11px; }
+.chip.moved { border: 1px solid var(--vscode-charts-purple, #b180d7); color: var(--vscode-charts-purple, #b180d7); padding: 0 6px; font-size: 11px; }
+
+.badge {
+  display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 3px;
+  font-size: 10px; font-weight: 700; color: #fff; flex: none; font-family: var(--vscode-editor-font-family, monospace);
+}
+.badge.added { background: var(--vscode-gitDecoration-addedResourceForeground, #81b88b); }
+.badge.removed { background: var(--vscode-gitDecoration-deletedResourceForeground, #c74e39); }
+.badge.modified { background: var(--vscode-gitDecoration-modifiedResourceForeground, #e2c08d); color: #222; }
+.badge.renamed { background: var(--vscode-gitDecoration-renamedResourceForeground, #73c991); }
+.badge.unchanged { background: var(--vscode-descriptionForeground, #888); }
+
+.body { flex: 1; display: flex; min-height: 0; }
+nav.toc {
+  width: 220px; flex: none; overflow: auto; padding: 8px 0; font-size: 12px;
+  border-right: 1px solid var(--vscode-panel-border, #333);
+}
+.toc-title { padding: 0 12px 6px; color: var(--vscode-descriptionForeground, #999); text-transform: uppercase; font-size: 11px; letter-spacing: .04em; }
+.toc-item { display: flex; gap: 6px; align-items: center; padding: 2px 12px; color: inherit; font-family: var(--vscode-editor-font-family, monospace); }
+.toc-item:hover { background: var(--vscode-list-hoverBackground, rgba(255,255,255,.05)); text-decoration: none; }
+.toc-item.removed { text-decoration: line-through; opacity: .8; }
+
+#list { flex: 1; overflow: auto; padding: 12px 16px 40px; }
+.empty-state { padding: 40px; text-align: center; color: var(--vscode-descriptionForeground, #999); font-size: 14px; }
+
+section.item {
+  border: 1px solid var(--vscode-panel-border, #3c3c3c); border-radius: 4px; margin-bottom: 12px; overflow: hidden;
+  transition: box-shadow .3s;
+}
+section.item.flash { box-shadow: 0 0 0 2px var(--vscode-focusBorder, #007fd4); }
+.item-header {
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px; cursor: pointer; user-select: none;
+  background: var(--vscode-editorGroupHeader-tabsBackground, rgba(127,127,127,.08));
+  border-bottom: 1px solid var(--vscode-panel-border, #3c3c3c);
+  position: sticky; top: 0;
+}
+.item.collapsed .item-header { border-bottom: none; }
+.item.collapsed .item-body { display: none; }
+.twisty { display: inline-block; transition: transform .1s; color: var(--vscode-descriptionForeground, #999); width: 10px; }
+.item.collapsed .twisty { transform: rotate(-90deg); }
+.rid { font-family: var(--vscode-editor-font-family, monospace); white-space: nowrap; }
+.old-id { text-decoration: line-through; color: var(--vscode-descriptionForeground, #999); }
+.old-title { text-decoration: line-through; color: var(--vscode-descriptionForeground, #999); }
+.rtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.counts { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; white-space: nowrap; }
+.plus { color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b); }
+.minus { color: var(--vscode-gitDecoration-deletedResourceForeground, #c74e39); }
+.links { font-size: 12px; white-space: nowrap; }
+
+table.diff {
+  width: 100%; border-collapse: collapse; table-layout: fixed;
+  font-family: var(--vscode-editor-font-family, monospace); font-size: var(--vscode-editor-font-size, 12px);
+}
+table.diff td { padding: 1px 6px; vertical-align: top; }
+table.diff td.num {
+  width: 42px; text-align: right; color: var(--vscode-editorLineNumber-foreground, #858585); user-select: none;
+  font-size: 11px; padding-top: 2px;
+}
+table.diff td.sign { width: 16px; text-align: center; user-select: none; }
+table.diff td.code { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
+table.diff tr.add td, table.diff td.add { background: var(--vscode-diffEditor-insertedLineBackground, rgba(155,185,85,.18)); }
+table.diff tr.del td, table.diff td.del { background: var(--vscode-diffEditor-removedLineBackground, rgba(255,0,0,.15)); }
+table.diff tr.add td.sign { color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b); }
+table.diff tr.del td.sign { color: var(--vscode-gitDecoration-deletedResourceForeground, #c74e39); }
+table.diff td.empty { background: repeating-linear-gradient(-45deg, transparent 0 4px, rgba(127,127,127,.08) 4px 8px); }
+table.diff.split td.code { width: calc(50% - 42px); border-right: 1px solid var(--vscode-panel-border, #3c3c3c); }
+table.diff tr.add mark, table.diff td.add mark { background: var(--vscode-diffEditor-insertedTextBackground, rgba(155,185,85,.45)); color: inherit; border-radius: 2px; }
+table.diff tr.del mark, table.diff td.del mark { background: var(--vscode-diffEditor-removedTextBackground, rgba(255,0,0,.4)); color: inherit; border-radius: 2px; }
+.warn { font-size: 12px; }

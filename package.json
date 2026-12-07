@@ -1,0 +1,508 @@
+{
+  "name": "spec-navigator",
+  "displayName": "Spec Navigator — Exigences Word & PDF",
+  "description": "Indexe les exigences de spécifications Word/PDF, compare deux versions (diff façon git) et navigue dans la traçabilité entre documents via un graphe.",
+  "version": "1.0.0",
+  "publisher": "spec-navigator",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Visualization"
+  ],
+  "keywords": [
+    "requirements",
+    "exigences",
+    "specification",
+    "traceability",
+    "traçabilité",
+    "docx",
+    "pdf",
+    "diff"
+  ],
+  "main": "./src/extension.js",
+  "activationEvents": [
+    "workspaceContains:**/*.docx",
+    "workspaceContains:**/*.pdf",
+    "onFileSystem:specnav"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "specNav",
+          "title": "Spécifications",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "specNav": [
+        {
+          "id": "specNav.tree",
+          "name": "Exigences",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "specNav.tree",
+        "contents": "Aucune exigence trouvée.\nLes fichiers correspondant à `specNav.files.include` (Word et PDF par défaut) sont indexés automatiquement.\n[Ajouter des spécifications…](command:specNav.addFiles)\n[Configurer les expressions régulières](command:specNav.openSettings)"
+      }
+    ],
+    "commands": [
+      {
+        "command": "specNav.refresh",
+        "title": "Réindexer les spécifications",
+        "category": "Spec",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "specNav.addFiles",
+        "title": "Ajouter des spécifications…",
+        "category": "Spec",
+        "icon": "$(add)"
+      },
+      {
+        "command": "specNav.removeFile",
+        "title": "Retirer de l'index",
+        "category": "Spec",
+        "icon": "$(close)"
+      },
+      {
+        "command": "specNav.openSpec",
+        "title": "Ouvrir le texte extrait",
+        "category": "Spec",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "specNav.openOriginal",
+        "title": "Ouvrir le document original",
+        "category": "Spec",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "specNav.compare",
+        "title": "Comparer deux versions d'une spécification…",
+        "category": "Spec",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "specNav.compareWith",
+        "title": "Comparer avec…",
+        "category": "Spec",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "specNav.compareSelected",
+        "title": "Comparer les spécifications sélectionnées",
+        "category": "Spec"
+      },
+      {
+        "command": "specNav.showGraph",
+        "title": "Afficher le graphe de traçabilité",
+        "category": "Spec",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "specNav.showInGraph",
+        "title": "Afficher dans le graphe",
+        "category": "Spec",
+        "icon": "$(type-hierarchy-sub)"
+      },
+      {
+        "command": "specNav.goToRequirement",
+        "title": "Aller à une exigence…",
+        "category": "Spec",
+        "icon": "$(search)"
+      },
+      {
+        "command": "specNav.revealRequirement",
+        "title": "Afficher l'exigence",
+        "category": "Spec"
+      },
+      {
+        "command": "specNav.showReferences",
+        "title": "Afficher les références",
+        "category": "Spec"
+      },
+      {
+        "command": "specNav.openSettings",
+        "title": "Paramètres de Spec Navigator",
+        "category": "Spec",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "specNav.showLog",
+        "title": "Afficher le journal",
+        "category": "Spec"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "specNav.revealRequirement",
+          "when": "false"
+        },
+        {
+          "command": "specNav.showReferences",
+          "when": "false"
+        },
+        {
+          "command": "specNav.removeFile",
+          "when": "false"
+        },
+        {
+          "command": "specNav.compareWith",
+          "when": "false"
+        },
+        {
+          "command": "specNav.compareSelected",
+          "when": "false"
+        },
+        {
+          "command": "specNav.showInGraph",
+          "when": "resourceScheme == specnav"
+        },
+        {
+          "command": "specNav.openOriginal",
+          "when": "resourceScheme == specnav"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "specNav.goToRequirement",
+          "when": "view == specNav.tree",
+          "group": "navigation@1"
+        },
+        {
+          "command": "specNav.showGraph",
+          "when": "view == specNav.tree",
+          "group": "navigation@2"
+        },
+        {
+          "command": "specNav.compare",
+          "when": "view == specNav.tree",
+          "group": "navigation@3"
+        },
+        {
+          "command": "specNav.addFiles",
+          "when": "view == specNav.tree",
+          "group": "navigation@4"
+        },
+        {
+          "command": "specNav.refresh",
+          "when": "view == specNav.tree",
+          "group": "navigation@5"
+        },
+        {
+          "command": "specNav.openSettings",
+          "when": "view == specNav.tree",
+          "group": "z@1"
+        },
+        {
+          "command": "specNav.showLog",
+          "when": "view == specNav.tree",
+          "group": "z@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "specNav.openSpec",
+          "when": "view == specNav.tree && viewItem =~ /^spec/",
+          "group": "inline@1"
+        },
+        {
+          "command": "specNav.compareWith",
+          "when": "view == specNav.tree && viewItem =~ /^spec/",
+          "group": "inline@2"
+        },
+        {
+          "command": "specNav.openSpec",
+          "when": "view == specNav.tree && viewItem =~ /^spec/",
+          "group": "1_open@1"
+        },
+        {
+          "command": "specNav.openOriginal",
+          "when": "view == specNav.tree && viewItem =~ /^spec/",
+          "group": "1_open@2"
+        },
+        {
+          "command": "specNav.compareWith",
+          "when": "view == specNav.tree && viewItem =~ /^spec/",
+          "group": "2_compare@1"
+        },
+        {
+          "command": "specNav.showGraph",
+          "when": "view == specNav.tree && viewItem =~ /^spec/",
+          "group": "3_graph@1"
+        },
+        {
+          "command": "specNav.removeFile",
+          "when": "view == specNav.tree && viewItem == spec-external",
+          "group": "9_remove@1"
+        },
+        {
+          "command": "specNav.showInGraph",
+          "when": "view == specNav.tree && viewItem == req",
+          "group": "inline@1"
+        },
+        {
+          "command": "specNav.showInGraph",
+          "when": "view == specNav.tree && viewItem == req",
+          "group": "1_nav@1"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "specNav.openSpec",
+          "when": "resourceExtname =~ /^\\.(docx|docm|pdf)$/i",
+          "group": "7_specnav@1"
+        },
+        {
+          "command": "specNav.compareSelected",
+          "when": "listDoubleSelection && resourceExtname =~ /^\\.(docx|docm|pdf)$/i",
+          "group": "7_specnav@2"
+        },
+        {
+          "command": "specNav.compareWith",
+          "when": "!listMultiSelection && resourceExtname =~ /^\\.(docx|docm|pdf)$/i",
+          "group": "7_specnav@3"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "specNav.showGraph",
+          "when": "resourceScheme == specnav",
+          "group": "navigation@1"
+        },
+        {
+          "command": "specNav.openOriginal",
+          "when": "resourceScheme == specnav",
+          "group": "navigation@2"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "specNav.showInGraph",
+          "when": "resourceScheme == specnav",
+          "group": "navigation@9"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Spec Navigator",
+      "properties": {
+        "specNav.requirement.startPattern": {
+          "type": "string",
+          "default": "^\\s*\\[(?<id>[A-Za-z][\\w.\\-]*)\\]\\s*(?<title>.*?)\\s*$",
+          "markdownDescription": "Regex de la **ligne d'en-tête** d'une exigence. Groupes nommés `id` (obligatoire) et `title` (optionnel) — à défaut, groupes 1 et 2.\n\nDéfaut : `[REQ-001] Titre`.",
+          "order": 1
+        },
+        "specNav.requirement.endPattern": {
+          "type": "string",
+          "default": "^\\s*\\[ReqEnd\\]\\s*$",
+          "markdownDescription": "Regex de la **ligne de fin** d'une exigence (défaut : `[ReqEnd]`).",
+          "order": 2
+        },
+        "specNav.requirement.attributePattern": {
+          "type": "string",
+          "default": "^\\s*(?<key>[A-Za-zÀ-ÿ][\\wÀ-ÿ .\\/\\-]{0,40}?)\\s*(?::|=|\\||\\t)\\s*(?<value>\\S.*?)\\s*$",
+          "markdownDescription": "Regex d'une **ligne d'attribut** (groupes nommés `key` et `value`). Séparateurs reconnus par défaut : `:` `=` `|` (cellules de tableau Word) et tabulation.",
+          "order": 3
+        },
+        "specNav.requirement.attributesStartPattern": {
+          "type": "string",
+          "default": "^\\s*(?:Attributs?|Attributes)\\s*:?\\s*$",
+          "markdownDescription": "Regex optionnelle d'un **marqueur** séparant le texte des attributs (ex. `Attributs :`). Laisser vide pour la désactiver.",
+          "order": 4
+        },
+        "specNav.requirement.trailingAttributes": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Sans marqueur, considérer les **dernières lignes** de l'exigence qui correspondent à `attributePattern` comme ses attributs.",
+          "order": 5
+        },
+        "specNav.requirement.referencePattern": {
+          "type": "string",
+          "default": "\\b(?<id>[A-Z][A-Z0-9]*(?:[-_.][A-Z0-9]+)*[-_.]\\d+)\\b",
+          "markdownDescription": "Regex des **identifiants cités** dans une exigence (références vers d'autres exigences). Groupe nommé `id` (ou la correspondance entière).",
+          "order": 6
+        },
+        "specNav.requirement.regexFlags": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Drapeaux appliqués à toutes les regex ci-dessus, ex. `i` (insensible à la casse) ou `u` (Unicode).",
+          "order": 7
+        },
+        "specNav.requirement.allowImplicitEnd": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Si le marqueur de fin manque, un nouvel en-tête ferme l'exigence en cours (un avertissement est émis). Sinon l'en-tête est traité comme du texte.",
+          "order": 8
+        },
+        "specNav.requirement.titleOnNextLine": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Si l'en-tête ne contient pas de titre, utiliser la première ligne non vide qui suit.",
+          "order": 9
+        },
+        "specNav.references.matchKnownIds": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Détecter aussi comme références tous les identifiants **connus** cités dans le texte, même s'ils ne respectent pas `referencePattern`.",
+          "order": 10
+        },
+        "specNav.references.unresolvedRequireKnownPrefix": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Ne signaler une référence introuvable que si son préfixe existe déjà (ex. `SRS-NAV-099` si des `SRS-NAV-xxx` existent). Évite les faux positifs comme `AES-256` ou `ISO-9001`.",
+          "order": 11
+        },
+        "specNav.references.preferLatestVersion": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Si un identifiant est défini dans plusieurs **versions** d'un même document (ex. `SRS_v1.docx` et `SRS_v2.docx`), les références pointent uniquement vers la plus récente (tri naturel des noms de fichier).",
+          "order": 11.5
+        },
+        "specNav.extraction.ignoreLinePatterns": {
+          "type": "array",
+          "default": [
+            "^\\s*(?:Page|p\\.)\\s*\\d+(?:\\s*(?:/|sur|of|de)\\s*\\d+)?\\s*$",
+            "^\\s*-?\\s*\\d+\\s*(?:/\\s*\\d+)?\\s*-?\\s*$"
+          ],
+          "markdownDescription": "Regex de lignes à ignorer dans le contenu des exigences (numéros de page, en-têtes / pieds de page répétés des PDF…).",
+          "order": 12,
+          "items": {
+            "type": "string"
+          }
+        },
+        "specNav.files.include": {
+          "type": "string",
+          "default": "**/*.{docx,docm,pdf}",
+          "markdownDescription": "Motif glob des spécifications indexées dans l'espace de travail. Ajoutez `txt`, `md`, `doc`, `odt` ou `rtf` si besoin (les trois derniers via LibreOffice).",
+          "order": 20
+        },
+        "specNav.files.exclude": {
+          "type": "string",
+          "default": "**/{node_modules,.git,.vscode-test,out,dist}/**",
+          "markdownDescription": "Motif glob des fichiers à exclure de l'indexation.",
+          "order": 21
+        },
+        "specNav.files.indexOnStartup": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Indexer automatiquement les spécifications à l'ouverture de l'espace de travail.",
+          "order": 22
+        },
+        "specNav.extraction.pdfEngine": {
+          "type": "string",
+          "default": "auto",
+          "markdownDescription": "Moteur d'extraction du texte des PDF.",
+          "order": 30,
+          "enum": [
+            "auto",
+            "pdfjs",
+            "pdftotext"
+          ],
+          "enumDescriptions": [
+            "PDF.js (embarqué), puis pdftotext en secours",
+            "PDF.js uniquement",
+            "pdftotext (poppler) uniquement"
+          ]
+        },
+        "specNav.extraction.pdftotextPath": {
+          "type": "string",
+          "default": "pdftotext",
+          "markdownDescription": "Chemin de l'exécutable `pdftotext` (poppler-utils / Xpdf).",
+          "order": 31
+        },
+        "specNav.extraction.libreOfficePath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Chemin de LibreOffice (`soffice`) pour lire les formats `.doc`, `.odt`, `.rtf`. Vide = désactivé.",
+          "order": 32
+        },
+        "specNav.diff.granularity": {
+          "type": "string",
+          "default": "sentence",
+          "markdownDescription": "Unité de comparaison du texte des exigences.",
+          "order": 40,
+          "enum": [
+            "sentence",
+            "line"
+          ],
+          "enumDescriptions": [
+            "Texte re-segmenté en phrases : insensible aux retours à la ligne (recommandé pour les PDF)",
+            "Lignes / paragraphes tels qu'extraits"
+          ]
+        },
+        "specNav.diff.ignoreWhitespace": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Ignorer les différences d'espaces.",
+          "order": 41
+        },
+        "specNav.diff.ignoreCase": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Ignorer les différences de casse.",
+          "order": 42
+        },
+        "specNav.diff.contextLines": {
+          "type": "number",
+          "default": 3,
+          "markdownDescription": "Lignes de contexte autour des modifications dans l'export `.diff`.",
+          "order": 43
+        },
+        "specNav.diff.showUnchanged": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Afficher par défaut les exigences inchangées dans le rapport de comparaison.",
+          "order": 44
+        },
+        "specNav.diagnostics.unresolvedReferences": {
+          "type": "string",
+          "default": "warning",
+          "markdownDescription": "Gravité des diagnostics pour les références vers des exigences introuvables.",
+          "order": 50,
+          "enum": [
+            "off",
+            "hint",
+            "information",
+            "warning",
+            "error"
+          ]
+        },
+        "specNav.navigation.enableInAllFiles": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Activer survol et « Atteindre la définition » (F12) sur les identifiants d'exigence dans **tous** les fichiers (code source, Markdown…), pour la traçabilité.",
+          "order": 51
+        },
+        "specNav.graph.showUnresolved": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Afficher dans le graphe les références introuvables (nœuds en pointillés).",
+          "order": 52
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node test/run.js",
+    "sync": "node scripts/sync-package.js",
+    "package": "node scripts/build-vsix.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AlexisBerger/requirements-plugin.git"
+  },
+  "bugs": {
+    "url": "https://github.com/AlexisBerger/requirements-plugin/issues"
+  },
+  "homepage": "https://github.com/AlexisBerger/requirements-plugin#readme"
+}

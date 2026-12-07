@@ -1,0 +1,49 @@
+// @ts-check
+'use strict';
+
+/**
+ * Valeurs par défaut des options de parsing / diff.
+ * Elles sont dupliquées dans package.json (contributes.configuration) :
+ * test/defaults.test.js vérifie que les deux restent synchronisées.
+ */
+const DEFAULT_OPTIONS = {
+  // ---- Délimitation des exigences -------------------------------------
+  /** Ligne d'en-tête : groupes nommés `id` (obligatoire) et `title` (optionnel). */
+  startPattern: '^\\s*\\[(?<id>[A-Za-z][\\w.\\-]*)\\]\\s*(?<title>.*?)\\s*$',
+  /** Ligne de fin d'exigence. */
+  endPattern: '^\\s*\\[ReqEnd\\]\\s*$',
+  /** Marqueur optionnel séparant le texte des attributs (ex. « Attributs : »). */
+  attributesStartPattern: '^\\s*(?:Attributs?|Attributes)\\s*:?\\s*$',
+  /** Ligne d'attribut : groupes nommés `key` et `value`. */
+  attributePattern: '^\\s*(?<key>[A-Za-zÀ-ÿ][\\wÀ-ÿ .\\/\\-]{0,40}?)\\s*(?::|=|\\||\\t)\\s*(?<value>\\S.*?)\\s*$',
+  /** Identifiants cités dans le contenu (références) : groupe nommé `id`. */
+  referencePattern: '\\b(?<id>[A-Z][A-Z0-9]*(?:[-_.][A-Z0-9]+)*[-_.]\\d+)\\b',
+  /** Drapeaux appliqués à toutes les regex ci-dessus (ex. « i », « u »). */
+  regexFlags: '',
+  /** Sans marqueur, les dernières lignes « clé: valeur » d'une exigence sont des attributs. */
+  trailingAttributes: true,
+  /** Un nouvel en-tête ferme l'exigence courante si [ReqEnd] a été oublié (avec avertissement). */
+  allowImplicitEnd: true,
+  /** Si l'en-tête n'a pas de titre, la première ligne non vide devient le titre. */
+  titleOnNextLine: true,
+  /** Détecte aussi tout identifiant d'exigence connu cité dans le texte, même hors referencePattern. */
+  matchKnownIds: true,
+  /** Une référence introuvable n'est signalée que si son préfixe (ex. « SRS-NAV ») existe déjà : évite les faux positifs (« AES-256 », « ISO-9001 »). */
+  unresolvedRequireKnownPrefix: true,
+  /** Si un identifiant est défini dans plusieurs versions d'un même document (SRS_v1, SRS_v2), les références pointent vers la plus récente. */
+  preferLatestVersion: true,
+  /** Lignes ignorées (en-têtes / pieds de page PDF, numéros de page…). */
+  ignoreLinePatterns: [
+    '^\\s*(?:Page|p\\.)\\s*\\d+(?:\\s*(?:/|sur|of|de)\\s*\\d+)?\\s*$',
+    '^\\s*-?\\s*\\d+\\s*(?:/\\s*\\d+)?\\s*-?\\s*$'
+  ],
+
+  // ---- Comparaison ------------------------------------------------------
+  /** « sentence » : le texte est re-segmenté en phrases (robuste aux retours à la ligne PDF) ; « line » : lignes brutes. */
+  diffGranularity: 'sentence',
+  diffIgnoreCase: false,
+  diffIgnoreWhitespace: true,
+  diffContextLines: 3
+};
+
+module.exports = { DEFAULT_OPTIONS };
