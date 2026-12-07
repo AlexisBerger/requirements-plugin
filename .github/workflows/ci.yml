@@ -20,8 +20,8 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
         node: [22]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ matrix.node }}
       - name: Installer pdftotext (test du moteur PDF de secours)
@@ -43,8 +43,8 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Vérifier la version du tag
@@ -54,7 +54,7 @@ jobs:
           [ "${GITHUB_REF_NAME#v}" = "$PKG" ] || { echo "::error::Le tag ${GITHUB_REF_NAME} ne correspond pas à la version $PKG de package.json"; exit 1; }
       - name: Construire
         run: npm run package
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: vsix
           path: '*.vsix'
@@ -68,10 +68,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
           name: vsix
-      - name: Créer la release avec le .vsix
+      - name: Créer la release (ou compléter une release existante) avec le .vsix
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" *.vsix --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --generate-notes
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            echo "La release ${GITHUB_REF_NAME} existe déjà : ajout / remplacement du .vsix"
+            gh release upload "${GITHUB_REF_NAME}" *.vsix --repo "${GITHUB_REPOSITORY}" --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" *.vsix --repo "${GITHUB_REPOSITORY}" --title "${GITHUB_REF_NAME}" --generate-notes
+          fi
