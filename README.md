@@ -15,7 +15,7 @@ Aucune dépendance à installer : la lecture des .docx est intégrée et PDF.js 
 ## Installation
 
 - **Depuis le fichier `.vsix`** : vue Extensions → menu `…` → *Installer depuis le VSIX…*, ou
-  `code --install-extension spec-navigator-1.0.0.vsix`
+  `code --install-extension spec-navigator-1.0.1.vsix`
 - **En développement** : ouvrir ce dossier dans VS Code puis `F5` (lance une fenêtre avec le dossier `examples/`).
 
 VS Code ≥ 1.85. Pour les PDF, PDF.js est utilisé ; si l'hôte d'extensions est trop ancien pour lui, l'extension se rabat sur `pdftotext` (poppler-utils) s'il est installé.
@@ -122,7 +122,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 19 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
+- `npm test` : 20 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

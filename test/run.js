@@ -25,6 +25,17 @@ const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
 const VENDOR = path.join(ROOT, 'vendor', 'pdfjs');
 
+test('PDF.js : ignore le worker d\'une autre extension (autre version de PDF.js)', async () => {
+  // Simule une extension tierce ayant chargé une autre version de PDF.js dans le même processus
+  const foreign = { WorkerMessageHandler: { setup() { throw new Error('worker étranger utilisé'); } }, marker: 'autre-extension' };
+  globalThis.pdfjsWorker = foreign;
+  const p = path.join(EX, 'TST_Navigation_v1.0.pdf');
+  const t = await require('../src/extract/pdf').pdfjsToText(fs.readFileSync(p), VENDOR);
+  assert.strictEqual(parseRequirements(t).requirements.length, 3);
+  assert.strictEqual(globalThis.pdfjsWorker, foreign, 'la valeur de l\'autre extension doit être restaurée');
+  delete globalThis.pdfjsWorker;
+});
+
 // ------------------------------------------------------------------ parseur
 test('parseur : en-tête, texte, attributs, fin', () => {
   const r = parseRequirements([

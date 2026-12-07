@@ -55,10 +55,27 @@ function loadPdfjs(/** @type {string} */ vendorDir) {
     const filter = (/** @type {Function} */ fn) => (/** @type {any[]} */ ...args) => { if (!/^Warning: Cannot (load|polyfill)/.test(String(args[0]))) fn(...args); };
     console.log = filter(log); console.warn = filter(warn);
     // Import dynamique d'un module ESM depuis CommonJS (Node ≥ 18 / Electron)
-    pdfjsPromise = import(pathToFileURL(path.join(vendorDir, 'pdf.min.mjs')).href).then((/** @type {any} */ lib) => {
-      lib.GlobalWorkerOptions.workerSrc = pathToFileURL(path.join(vendorDir, 'pdf.worker.min.mjs')).href;
+    const workerUrl = pathToFileURL(path.join(vendorDir, 'pdf.worker.min.mjs')).href;
+    pdfjsPromise = (async () => {
+      const lib = await import(pathToFileURL(path.join(vendorDir, 'pdf.min.mjs')).href);
+      lib.GlobalWorkerOptions.workerSrc = workerUrl;
+      // Dans l'hôte d'extensions, PDF.js utilise en priorité globalThis.pdfjsWorker, qu'une AUTRE
+      // extension (visionneuse PDF…) peut avoir défini avec une autre version de PDF.js
+      // (« The API version … does not match the Worker version … »). On impose donc notre worker
+      // le temps que PDF.js le mémorise, puis on restaure la valeur de l'autre extension.
+      // (l'import du worker écrase lui-même globalThis.pdfjsWorker : sauvegarde AVANT l'import)
+      const g = /** @type {any} */ (globalThis);
+      const had = Object.prototype.hasOwnProperty.call(g, 'pdfjsWorker');
+      const previous = g.pdfjsWorker;
+      const worker = await import(workerUrl);
+      g.pdfjsWorker = { WorkerMessageHandler: worker.WorkerMessageHandler };
+      try {
+        await lib.PDFWorker._setupFakeWorkerGlobal; // lu une seule fois puis mis en cache par PDF.js
+      } finally {
+        if (had) g.pdfjsWorker = previous; else delete g.pdfjsWorker;
+      }
       return lib;
-    }).finally(() => { console.log = log; console.warn = warn; });
+    })().finally(() => { console.log = log; console.warn = warn; });
     pdfjsPromise.catch(() => { pdfjsPromise = null; });
   }
   return pdfjsPromise;
