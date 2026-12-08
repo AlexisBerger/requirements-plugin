@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.8.0
+- **Coloration du texte extrait selon le rôle** de chaque partie de l'exigence : identifiant, version, titre, marqueurs, clés / valeurs d'attributs (y compris sur plusieurs lignes), libellé / texte des notes, références (à jour, ancienne version, introuvable), texte hors exigence. 12 couleurs de thème `specNav.*` personnalisables (`workbench.colorCustomizations`) ; paramètre `specNav.display.highlight`.
+
 ## 1.7.0
 - **Filtre par attributs** (`Statut = Validé; Priorité != Basse`, opérateurs `=` `!=` `~` `!~` `>` `>=` `<` `<=`, présence / absence, alternatives `a | b`, champs `id`, `version`, `titre`, `texte`, `note`, `document`) : assistant listant attributs et valeurs, appliqué à l'arbre, au graphe, à « Aller à une exigence » et au rapport de comparaison (avec ses exports). Mémorisé par espace de travail.
 

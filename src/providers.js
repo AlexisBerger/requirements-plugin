@@ -5,6 +5,7 @@ const vscode = require('vscode');
 const { compileOptions } = require('./core/parser');
 const { setting } = require('./config');
 const { sameVersion } = require('./core/model');
+const { highlightSpans } = require('./core/highlight');
 
 /**
  * @typedef {import('./core/model').Spec} Spec
@@ -319,48 +320,64 @@ function registerProviders(context, index) {
     }
   }));
 
-  // --- Coloration du texte extrait ------------------------------------------------
+  // --- Coloration du texte extrait selon le rôle de chaque partie de l'exigence ----------
+  // Couleurs déclarées dans package.json (contributes.colors) : personnalisables via workbench.colorCustomizations
+  const color = (/** @type {string} */ id) => new vscode.ThemeColor('specNav.' + id);
+  /** @type {Record<string, vscode.TextEditorDecorationType>} */
   const deco = {
-    header: vscode.window.createTextEditorDecorationType({
-      fontWeight: 'bold',
-      color: new vscode.ThemeColor('symbolIcon.keyForeground'),
-      overviewRulerColor: new vscode.ThemeColor('symbolIcon.keyForeground'),
-      overviewRulerLane: vscode.OverviewRulerLane.Left
+    id: vscode.window.createTextEditorDecorationType({
+      color: color('id'), fontWeight: 'bold',
+      overviewRulerColor: color('id'), overviewRulerLane: vscode.OverviewRulerLane.Left
     }),
-    end: vscode.window.createTextEditorDecorationType({ opacity: '0.55' }),
-    attr: vscode.window.createTextEditorDecorationType({ fontStyle: 'italic', color: new vscode.ThemeColor('descriptionForeground') }),
-    note: vscode.window.createTextEditorDecorationType({ color: new vscode.ThemeColor('editorInfo.foreground'), fontStyle: 'italic' }),
+    version: vscode.window.createTextEditorDecorationType({ color: color('version'), fontWeight: 'bold' }),
+    title: vscode.window.createTextEditorDecorationType({ color: color('title'), fontWeight: 'bold' }),
+    marker: vscode.window.createTextEditorDecorationType({ color: color('marker') }),
+    attrKey: vscode.window.createTextEditorDecorationType({ color: color('attributeKey'), fontWeight: 'bold' }),
+    attrSep: vscode.window.createTextEditorDecorationType({ color: color('marker') }),
+    attrValue: vscode.window.createTextEditorDecorationType({ color: color('attributeValue') }),
+    noteLabel: vscode.window.createTextEditorDecorationType({ color: color('noteLabel'), fontWeight: 'bold' }),
+    note: vscode.window.createTextEditorDecorationType({ color: color('note'), fontStyle: 'italic' }),
+    ref: vscode.window.createTextEditorDecorationType({ color: color('reference'), textDecoration: 'underline' }),
+    refStale: vscode.window.createTextEditorDecorationType({ color: color('referenceStale'), textDecoration: 'underline wavy' }),
+    refUnresolved: vscode.window.createTextEditorDecorationType({ color: color('referenceUnresolved'), textDecoration: 'underline dotted' }),
+    outside: vscode.window.createTextEditorDecorationType({ opacity: '0.5' }),
     body: vscode.window.createTextEditorDecorationType({
       isWholeLine: true,
       borderWidth: '0 0 0 2px', borderStyle: 'solid',
-      borderColor: new vscode.ThemeColor('editorIndentGuide.activeBackground')
-    }),
-    outside: vscode.window.createTextEditorDecorationType({ opacity: '0.5' }),
-    ref: vscode.window.createTextEditorDecorationType({ color: new vscode.ThemeColor('textLink.foreground'), textDecoration: 'underline dotted' })
+      borderColor: color('requirementBorder')
+    })
   };
   context.subscriptions.push(...Object.values(deco));
+
+  /** État d'une référence : connue, vers une ancienne version, ou introuvable. */
+  const refState = (/** @type {Requirement} */ r, /** @type {any} */ o) => {
+    const out = (index.model.outgoing.get(/** @type {string} */ (r.uid)) || []).find(x => x.id === o.id);
+    if (!out || !out.targets.length) return index.model.byId.has(o.id) ? 'ok' : 'unresolved';
+    if (o.version && index.model.options.checkReferenceVersions !== false && out.targets.some(t => t.version && !sameVersion(o.version, /** @type {string} */ (t.version)))) return 'stale';
+    return 'ok';
+  };
 
   const decorate = (/** @type {vscode.TextEditor} */ ed) => {
     const spec = specOfDocument(index, ed.document);
     if (!spec) return;
-    const doc = ed.document;
-    const line = (/** @type {number} */ n) => n < doc.lineCount ? doc.lineAt(n).range : null;
     /** @type {Record<string, vscode.Range[]>} */
-    const r = { header: [], end: [], attr: [], note: [], body: [], outside: [], ref: [] };
-    const inside = new Set();
-    for (const q of spec.requirements) {
-      const h = line(q.headerLine); if (h) r.header.push(h);
-      for (let n = q.headerLine; n <= q.endLine; n++) { inside.add(n); const l = line(n); if (l) r.body.push(l); }
-      if (q.closed) { const e = line(q.endLine); if (e) r.end.push(e); }
-      for (const a of q.attributes) for (const n of a.lines || [a.line]) { const l = line(n); if (l) r.attr.push(l); }
-      for (const nt of q.notes || []) for (const n of nt.lines) { const l = line(n); if (l) r.note.push(l); }
-      for (const o of q.occurrences) r.ref.push(new vscode.Range(o.line, o.col, o.line, o.col + o.len));
+    const r = Object.fromEntries(Object.keys(deco).map(k => [k, []]));
+    if (setting('display.highlight')) {
+      try {
+        const { rx } = index.model.parseOptionsFor(spec.name, spec.path);
+        for (const sp of highlightSpans(spec, rx, refState)) {
+          if (sp.line < ed.document.lineCount && r[sp.role]) r[sp.role].push(new vscode.Range(sp.line, sp.start, sp.line, sp.end));
+        }
+      } catch { /* regex invalide : signalée ailleurs */ }
+      for (const q of spec.requirements) {
+        for (let n = q.headerLine; n <= q.endLine && n < ed.document.lineCount; n++) r.body.push(ed.document.lineAt(n).range);
+      }
     }
-    for (let n = 0; n < doc.lineCount; n++) if (!inside.has(n) && doc.lineAt(n).text.trim()) r.outside.push(doc.lineAt(n).range);
     for (const k of Object.keys(deco)) ed.setDecorations(deco[k], r[k]);
   };
   const decorateAll = () => vscode.window.visibleTextEditors.forEach(decorate);
   context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('specNav.display')) decorateAll(); }),
     vscode.window.onDidChangeVisibleTextEditors(decorateAll),
     vscode.workspace.onDidChangeTextDocument(e => { if (e.document.uri.scheme === SCHEME) setTimeout(decorateAll, 50); })
   );

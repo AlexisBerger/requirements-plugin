@@ -470,6 +470,24 @@ test('filtre par attributs : syntaxe et évaluation', () => {
   assert.deepStrictEqual(inv[0].values, [{ value: 'Haute', count: 2 }, { value: 'Basse', count: 1 }]);
 });
 
+test('coloration : rôles des parties d\'une exigence', () => {
+  const { highlightSpans } = require('../src/core/highlight');
+  const { compileOptions } = require('../src/core/parser');
+  const text = 'Intro hors exigence\n[SYS-002/2] (Positionnement (GNSS))\nLe système doit, voir SYS-001/1 et XYZ-9.\nNote : la précision est mesurée\nen roulage.\nPriorité: Haute\nDescription: ligne un\nligne deux\n[ReqEnd]';
+  const p = parseRequirements(text);
+  const spans = highlightSpans(p, compileOptions({}), (r, o) => o.id === 'XYZ-9' ? 'unresolved' : o.version === '1' ? 'stale' : 'ok');
+  const got = spans.map(x => `${x.role}:${p.lines[x.line].slice(x.start, x.end)}`);
+  for (const e of ['id:SYS-002', 'version:2', 'title:Positionnement (GNSS)', 'marker:[ReqEnd]', 'attrKey:Priorité', 'attrValue:Haute',
+    'attrKey:Description', 'attrValue:ligne deux', 'noteLabel:Note : ', 'note:la précision est mesurée', 'note:en roulage.',
+    'refStale:SYS-001/1', 'refUnresolved:XYZ-9', 'outside:Intro hors exigence']) assert.ok(got.includes(e), e + ' ∉ ' + got.join(' | '));
+  // le texte de l'exigence garde la couleur par défaut
+  assert.ok(!spans.some(x => x.line === 2 && x.start === 0));
+  // regex personnalisée sans groupe « version » : pas d'erreur
+  const q = parseRequirements('REQ_1 - Titre\nTexte\nEND', { startPattern: '^(?<id>REQ_\\d+)\\s+-\\s+(?<title>.+)$', endPattern: '^END$' });
+  const s2 = highlightSpans(q, compileOptions({ startPattern: '^(?<id>REQ_\\d+)\\s+-\\s+(?<title>.+)$', endPattern: '^END$' }));
+  assert.deepStrictEqual(s2.filter(x => x.line === 0).map(x => `${x.role}:${q.lines[0].slice(x.start, x.end)}`), ['id:REQ_1', 'marker: - ', 'title:Titre']);
+});
+
 // ------------------------------------------------------------------ extension (VS Code simulé)
 let ext, vs;
 test('extension : activation et indexation', async () => {
@@ -693,6 +711,34 @@ test('extension : filtre par attributs (arbre, assistant, graphe, comparaison)',
   await vs.__state.commands.get('specNav.clearAttributeFilter')();
   assert.strictEqual(idx.attrFilter, null);
   assert.strictEqual(tree.getChildren().length, 5);
+});
+
+test('extension : coloration du texte extrait (couleurs du thème)', async () => {
+  const sys = ext.index.model.byId.get('SYS-002')[0];
+  const { revealRequirement } = require('../src/providers');
+  await revealRequirement(ext.index, sys);
+  const ed = vs.window.activeTextEditor;
+  vs.window.visibleTextEditors.push(ed);
+  await ext.index.setAttrFilter('');               // déclenche une mise à jour
+  await new Promise(r => setTimeout(r, 200));
+  const byColor = {};
+  for (const [type, ranges] of ed.decorations) if (type.o.color) byColor[type.o.color.id] = ranges.map(r => ed.document.lineAt(r.start.line).text.slice(r.start.character, r.end.character));
+  assert.ok(byColor['specNav.id'].includes('SYS-002'));
+  assert.ok(byColor['specNav.version'].includes('2'));
+  assert.ok(byColor['specNav.title'].includes('Positionnement'));
+  assert.ok(byColor['specNav.noteLabel'].some(t => /^Note :/.test(t)));
+  assert.ok(byColor['specNav.attributeKey'].includes('Priorité'));
+  assert.ok(byColor['specNav.reference'].includes('SYS-001/1'));
+  // toutes les couleurs utilisées sont déclarées dans package.json
+  const declared = new Set(require('../package.json').contributes.colors.map(c => c.id));
+  for (const id of Object.keys(byColor)) assert.ok(declared.has(id), id);
+  // désactivation
+  vs.__state.config['specNav.display.highlight'] = false;
+  await ext.index.setAttrFilter('');
+  await new Promise(r => setTimeout(r, 200));
+  assert.ok([...ed.decorations].filter(([t]) => t.o.color && /^specNav\./.test(t.o.color.id)).every(([, r]) => r.length === 0));
+  delete vs.__state.config['specNav.display.highlight'];
+  vs.window.visibleTextEditors.length = 0;
 });
 
 test('extension : changement de regex → ré-analyse sans ré-extraction', async () => {

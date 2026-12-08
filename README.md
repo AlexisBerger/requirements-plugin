@@ -141,6 +141,18 @@ Autres options utiles :
 Documents → exigences → attributs, **Références** (→) et **Citée par** (←). Un clic ouvre le **texte extrait** du document sur l'exigence. Les documents hors espace de travail s'ajoutent avec `+`.
 
 ### Texte extrait (document virtuel en lecture seule)
+Le texte est **coloré selon le rôle** de chaque partie : identifiant, version et titre de l'en-tête ; marqueurs (`[`, `/`, `( )`, `[ReqEnd]`) atténués ; clés et valeurs d'attributs ; libellé et texte des notes ; références soulignées — bleu si à jour, jaune ondulé si elles citent une ancienne version, rouge pointillé si introuvables ; texte hors exigence estompé. Le texte de l'exigence garde la couleur normale. Couleurs adaptées aux thèmes clair, sombre et contrasté, personnalisables :
+
+```jsonc
+"workbench.colorCustomizations": {
+  "specNav.id": "#00B4FF",
+  "specNav.attributeKey": "#569CD6",
+  "specNav.note": "#B0B0B0"
+}
+```
+
+Couleurs disponibles : `specNav.id`, `version`, `title`, `marker`, `attributeKey`, `attributeValue`, `noteLabel`, `note`, `reference`, `referenceStale`, `referenceUnresolved`, `requirementBorder`. Désactivable avec `specNav.display.highlight`.
+
 - **Survol** d'un identifiant : titre, texte, attributs, liens ;
 - **F12 / Ctrl+clic** : aller à la définition (aperçu avec `Alt+F12`) ;
 - **Maj+F12** : toutes les exigences qui citent cet identifiant ;
@@ -198,7 +210,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 41 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
+- `npm test` : 43 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

@@ -2,7 +2,7 @@
   "name": "spec-navigator",
   "displayName": "Spec Navigator — Exigences Word & PDF",
   "description": "Indexe les exigences de spécifications Word/PDF, compare deux versions (diff façon git) et navigue dans la traçabilité entre documents via un graphe.",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "publisher": "spec-navigator",
   "license": "MIT",
   "engines": {
@@ -666,6 +666,12 @@
             "error"
           ]
         },
+        "specNav.display.highlight": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Colorer le texte extrait selon le **rôle** de chaque partie de l'exigence : identifiant, version, titre, marqueurs, clés et valeurs d'attributs, notes, références (à jour, vers une ancienne version, introuvables). Couleurs personnalisables avec `workbench.colorCustomizations` (`specNav.id`, `specNav.version`, `specNav.title`, `specNav.attributeKey`, …).",
+          "order": 50.8
+        },
         "specNav.navigation.enableInAllFiles": {
           "type": "boolean",
           "default": true,
@@ -679,7 +685,129 @@
           "order": 52
         }
       }
-    }
+    },
+    "colors": [
+      {
+        "id": "specNav.id",
+        "description": "Identifiant d'une exigence (en-tête)",
+        "defaults": {
+          "dark": "#4FC1FF",
+          "light": "#0070C1",
+          "highContrast": "#4FC1FF",
+          "highContrastLight": "#0F4A85"
+        }
+      },
+      {
+        "id": "specNav.version",
+        "description": "Version d'une exigence (en-tête)",
+        "defaults": {
+          "dark": "#B5CEA8",
+          "light": "#098658",
+          "highContrast": "#B5CEA8",
+          "highContrastLight": "#096D48"
+        }
+      },
+      {
+        "id": "specNav.title",
+        "description": "Titre d'une exigence (en-tête)",
+        "defaults": {
+          "dark": "#DCDCAA",
+          "light": "#795E26",
+          "highContrast": "#FFFFFF",
+          "highContrastLight": "#292929"
+        }
+      },
+      {
+        "id": "specNav.marker",
+        "description": "Marqueurs : crochets, « / », parenthèses du titre, [ReqEnd], séparateur des attributs",
+        "defaults": {
+          "dark": "#808080",
+          "light": "#7F7F7F",
+          "highContrast": "#C0C0C0",
+          "highContrastLight": "#5A5A5A"
+        }
+      },
+      {
+        "id": "specNav.attributeKey",
+        "description": "Clé d'un attribut",
+        "defaults": {
+          "dark": "#9CDCFE",
+          "light": "#001080",
+          "highContrast": "#9CDCFE",
+          "highContrastLight": "#001080"
+        }
+      },
+      {
+        "id": "specNav.attributeValue",
+        "description": "Valeur d'un attribut",
+        "defaults": {
+          "dark": "#CE9178",
+          "light": "#A31515",
+          "highContrast": "#CE9178",
+          "highContrastLight": "#A31515"
+        }
+      },
+      {
+        "id": "specNav.noteLabel",
+        "description": "Libellé « Note : »",
+        "defaults": {
+          "dark": "#C586C0",
+          "light": "#AF00DB",
+          "highContrast": "#C586C0",
+          "highContrastLight": "#7F00A0"
+        }
+      },
+      {
+        "id": "specNav.note",
+        "description": "Texte d'une note",
+        "defaults": {
+          "dark": "#D7A6D3",
+          "light": "#8A3D8A",
+          "highContrast": "#E0B0E0",
+          "highContrastLight": "#7F00A0"
+        }
+      },
+      {
+        "id": "specNav.reference",
+        "description": "Référence vers une exigence connue",
+        "defaults": {
+          "dark": "#3794FF",
+          "light": "#006AB1",
+          "highContrast": "#21A6FF",
+          "highContrastLight": "#0F4A85"
+        }
+      },
+      {
+        "id": "specNav.referenceStale",
+        "description": "Référence vers une ancienne version d'une exigence",
+        "defaults": {
+          "dark": "#CCA700",
+          "light": "#BF8803",
+          "highContrast": "#FFD700",
+          "highContrastLight": "#895503"
+        }
+      },
+      {
+        "id": "specNav.referenceUnresolved",
+        "description": "Référence vers une exigence introuvable",
+        "defaults": {
+          "dark": "#F48771",
+          "light": "#E51400",
+          "highContrast": "#F48771",
+          "highContrastLight": "#B5200D"
+        }
+      },
+      {
+        "id": "specNav.requirementBorder",
+        "description": "Trait vertical en marge des lignes d'une exigence",
+        "defaults": {
+          "dark": "#585858",
+          "light": "#C8C8C8",
+          "highContrast": "#6FC3DF",
+          "highContrastLight": "#0F4A85"
+        }
+      }
+    ]
   },
   "scripts": {
     "test": "node test/run.js",
