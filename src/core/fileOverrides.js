@@ -92,3 +92,41 @@ function ruleLabel(/** @type {any} */ rule, /** @type {number} */ k) {
 }
 
 module.exports = { OVERRIDABLE, globToRegExp, matchesGlob, resolveFileOptions, ruleLabel };
+
+// ---------------------------------------------------------------------------
+// Regex ayant perdu leurs « \ » (copiées sans doubler les « \ » dans settings.json)
+// ---------------------------------------------------------------------------
+
+const PATTERN_KEYS = ['startPattern', 'endPattern', 'attributePattern', 'attributesStartPattern', 'notePattern', 'referencePattern'];
+
+/**
+ * Une regex semble avoir perdu ses « \ » si elle contient une classe abrégée sans « \ » (« s* », « d+ », « w+ »…)
+ * juste après un début de regex, de groupe ou de classe : « ^s*[(?<id>… » au lieu de « ^\s*\[(?<id>… ».
+ */
+function looksUnescaped(/** @type {string} */ pattern) {
+  return typeof pattern === 'string' && /(?:^|[\^()|\]])[sdwSDW][*+?]/.test(pattern);
+}
+
+/**
+ * Regex suspectes dans les options (globales et règles fileOverrides).
+ * @param {Record<string, any>} options
+ * @returns {{ name: string, pattern: string }[]}
+ */
+function suspiciousPatterns(options) {
+  /** @type {{ name: string, pattern: string }[]} */ const out = [];
+  const check = (/** @type {Record<string, any>} */ o, /** @type {string} */ prefix) => {
+    for (const k of PATTERN_KEYS) if (looksUnescaped(o[k])) out.push({ name: prefix + k, pattern: o[k] });
+    (Array.isArray(o.ignoreLinePatterns) ? o.ignoreLinePatterns : []).forEach((p, i) => {
+      if (looksUnescaped(p)) out.push({ name: `${prefix}ignoreLinePatterns[${i}]`, pattern: p });
+    });
+  };
+  check(options, '');
+  (Array.isArray(options.fileOverrides) ? options.fileOverrides : []).forEach((r, k) => {
+    if (r && typeof r === 'object') check(r, `fileOverrides (${ruleLabel(r, k)}) › `);
+  });
+  return out;
+}
+
+module.exports.looksUnescaped = looksUnescaped;
+module.exports.suspiciousPatterns = suspiciousPatterns;
+module.exports.PATTERN_KEYS = PATTERN_KEYS;

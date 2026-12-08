@@ -40,13 +40,13 @@ test('PDF.js : ignore le worker d\'une autre extension (autre version de PDF.js)
 test('parseur : en-tête, texte, attributs, fin', () => {
   const r = parseRequirements([
     'Intro hors exigence',
-    '[REQ-1] Premier titre',
+    '[REQ-1/1] (Premier titre)',
     'Le système doit faire A.',
     'Voir REQ-2 et SYS-10.',
     'Priorité : Haute',
     'Statut: Validé',
     '[ReqEnd]',
-    '[REQ-2] Second',
+    '[REQ-2/1] (Second)',
     'Texte',
     '[ReqEnd]'
   ].join('\n'));
@@ -144,13 +144,13 @@ test('notes : comparaison', () => {
 });
 
 test('parseur : marqueur « Attributs : » et texte contenant « : »', () => {
-  const r = parseRequirements('[A-1] T\nRemarque : le texte contient deux points.\nAttributs :\nPriorité : Basse\n[ReqEnd]');
+  const r = parseRequirements('[A-1/1] (T)\nRemarque : le texte contient deux points.\nAttributs :\nPriorité : Basse\n[ReqEnd]');
   assert.deepStrictEqual(r.requirements[0].textLines, ['Remarque : le texte contient deux points.']);
   assert.deepStrictEqual(r.requirements[0].attributes.map(a => a.key), ['Priorité']);
 });
 
 test('parseur : fin manquante, fin orpheline, doublon', () => {
-  const r = parseRequirements('[A-1] Un\ntexte\n[A-2] Deux\n[ReqEnd]\n[ReqEnd]\n[A-1] Encore\n[ReqEnd]');
+  const r = parseRequirements('[A-1/1] (Un)\ntexte\n[A-2/1] (Deux)\n[ReqEnd]\n[ReqEnd]\n[A-1/2] (Encore)\n[ReqEnd]');
   assert.strictEqual(r.requirements.length, 3);
   assert.deepStrictEqual(r.issues.map(i => i.code).sort(), ['duplicate', 'missing-end', 'orphan-end']);
 });
@@ -173,7 +173,7 @@ test('parseur : regex invalide → erreur explicite', () => {
 });
 
 test('parseur : identifiant coupé en fin de ligne (PDF)', () => {
-  const r = parseRequirements('[T-1] X\nVérifie SRS-NAV-003 et SYS-\n002.\n[ReqEnd]');
+  const r = parseRequirements('[T-1/1] (X)\nVérifie SRS-NAV-003 et SYS-\n002.\n[ReqEnd]');
   assert.deepStrictEqual(r.requirements[0].occurrences.map(o => o.id), ['SRS-NAV-003', 'SYS-002']);
 });
 
@@ -342,8 +342,8 @@ test('diff : seulement les exigences ayant changé de version', () => {
 });
 
 test('diff : mode phrase insensible aux retours à la ligne', () => {
-  const a = parseRequirements('[X-1] T\nLe système doit\nfaire A. Puis B.\n[ReqEnd]').requirements;
-  const b = parseRequirements('[X-1] T\nLe système doit faire A.\nPuis B.\n[ReqEnd]').requirements;
+  const a = parseRequirements('[X-1/1] (T)\nLe système doit\nfaire A. Puis B.\n[ReqEnd]').requirements;
+  const b = parseRequirements('[X-1/1] (T)\nLe système doit faire A.\nPuis B.\n[ReqEnd]').requirements;
   assert.strictEqual(compareSpecs(a, b).stats.unchanged, 1);
   assert.strictEqual(compareSpecs(a, b, { diffGranularity: 'line' }).stats.modified, 1);
 });
@@ -354,19 +354,37 @@ test('diff : surlignage mot à mot', () => {
   assert.deepStrictEqual(w.b.filter(s => s.h).map(s => s.t), ['1']);
 });
 
-test('version : en-tête « [id/version] (titre) » et compatibilité « [id] Titre »', () => {
+test('version : en-tête strict « [id/version] (titre) »', () => {
   const r = parseRequirements([
-    '[SYS-001/2] (Calcul d\'itinéraire)', 'Texte.', '[ReqEnd]',
+    '[SYS-001/2] (Calcul d\'itinéraire)', 'Texte.', '[Text-test].', 'Suite [Text-test] du texte.', '[ReqEnd]',
     '[SYS-002 / 1.3a] (Positionnement (GNSS))', 'Texte.', '[ReqEnd]',
-    '[SYS-003] Ancien format', 'Texte.', '[ReqEnd]',
-    '[SYS-004/B] (a) et (b)', 'Texte.', '[ReqEnd]'
-  ].join('\n')).requirements;
-  assert.deepStrictEqual(r.map(x => [x.id, x.version, x.title]), [
+    '[SYS-003] Ancien format', 'Texte.',
+    '[SYS-004/B] (a) et (b)', 'Texte.', '[ReqEnd]',
+    '[SYS-005/1]', 'Titre sur la ligne suivante', 'Texte.', '[ReqEnd]'
+  ].join('\n'));
+  assert.deepStrictEqual(r.requirements.map(x => [x.id, x.version, x.title]), [
     ['SYS-001', '2', 'Calcul d\'itinéraire'],
     ['SYS-002', '1.3a', 'Positionnement (GNSS)'],
-    ['SYS-003', '', 'Ancien format'],
-    ['SYS-004', 'B', '(a) et (b)']
+    ['SYS-004', 'B', '(a) et (b)'],
+    ['SYS-005', '1', 'Titre sur la ligne suivante']
   ]);
+  // « [Text-test]. » reste du texte de SYS-001 ; l'ancien format sans version n'est plus un en-tête
+  assert.deepStrictEqual(r.requirements[0].textLines, ['Texte.', '[Text-test].', 'Suite [Text-test] du texte.']);
+  assert.ok(!r.requirements.some(x => x.id === 'SYS-003'));
+  assert.deepStrictEqual(r.issues, []);
+  // l'ancien format reste possible avec la regex documentée dans le README
+  const legacy = '^\\s*\\[(?<id>[A-Za-z][\\w.\\-]*?)(?:\\s*/\\s*(?<version>[^\\]\\s/]+))?\\]\\s*(?<title>.*?)\\s*$';
+  assert.deepStrictEqual(parseRequirements('[SYS-003] Ancien format\nTexte.\n[ReqEnd]', { startPattern: legacy }).requirements.map(x => [x.id, x.title]), [['SYS-003', 'Ancien format']]);
+});
+
+test('regex ayant perdu leurs « \\ » : détection', () => {
+  const { suspiciousPatterns, looksUnescaped } = require('../src/core/fileOverrides');
+  assert.deepStrictEqual(suspiciousPatterns(DEFAULT_OPTIONS), [], 'aucun faux positif sur les valeurs par défaut');
+  for (const k of ['startPattern', 'endPattern', 'attributePattern', 'notePattern', 'referencePattern']) {
+    assert.ok(looksUnescaped(DEFAULT_OPTIONS[k].replace(/\\/g, '')), k);
+  }
+  const bad = suspiciousPatterns({ ...DEFAULT_OPTIONS, endPattern: '^s*[ReqEnd]s*$', fileOverrides: [{ name: 'X', files: '*', startPattern: '^(?<id>REQ_d+)s+-s+(?<title>.+)$' }] });
+  assert.deepStrictEqual(bad.map(b => b.name), ['endPattern', 'fileOverrides (règle « X » (*)) › startPattern']);
 });
 
 test('version : références vers une version précise et liens obsolètes', () => {
@@ -578,6 +596,21 @@ test('extension : marges d\'en-tête / pied de page propres à un fichier (fileO
   vs.__state.files.pop();
   ext.index.applyOptions(false);
   await ext.index.refresh({ force: true });
+});
+
+test('extension : regex sans « \\ » signalée, commande d\'écriture des regex par défaut', async () => {
+  vs.__state.messages.length = 0;
+  vs.__state.config['specNav.requirement.endPattern'] = '^s*[ReqEnd]s*$';
+  ext.index.applyOptions(true);
+  assert.ok(vs.__state.messages.some(m => m[0] === 'warn' && /endPattern semble avoir perdu ses « \\ »/.test(m[1])));
+  await vs.__state.commands.get('specNav.writeDefaultRegexes')();
+  const written = Object.fromEntries(vs.__state.updates.map(([k, v]) => [k, v]));
+  assert.strictEqual(written['requirement.endPattern'], DEFAULT_OPTIONS.endPattern);
+  assert.strictEqual(written['requirement.startPattern'], DEFAULT_OPTIONS.startPattern);
+  assert.deepStrictEqual(written['extraction.ignoreLinePatterns'], DEFAULT_OPTIONS.ignoreLinePatterns);
+  for (const k of Object.keys(written)) delete vs.__state.config['specNav.' + k];
+  ext.index.applyOptions(true);
+  assert.strictEqual(ext.index.model.allRequirements().length, 27);
 });
 
 test('extension : changement de regex → ré-analyse sans ré-extraction', async () => {

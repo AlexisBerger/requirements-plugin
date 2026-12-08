@@ -2,7 +2,7 @@
   "name": "spec-navigator",
   "displayName": "Spec Navigator — Exigences Word & PDF",
   "description": "Indexe les exigences de spécifications Word/PDF, compare deux versions (diff façon git) et navigue dans la traçabilité entre documents via un graphe.",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "publisher": "spec-navigator",
   "license": "MIT",
   "engines": {
@@ -136,6 +136,12 @@
         "icon": "$(gear)"
       },
       {
+        "command": "specNav.writeDefaultRegexes",
+        "title": "Écrire les regex par défaut dans les paramètres",
+        "category": "Spec",
+        "icon": "$(regex)"
+      },
+      {
         "command": "specNav.showLog",
         "title": "Afficher le journal",
         "category": "Spec"
@@ -202,6 +208,11 @@
           "command": "specNav.openSettings",
           "when": "view == specNav.tree",
           "group": "z@1"
+        },
+        {
+          "command": "specNav.writeDefaultRegexes",
+          "when": "view == specNav.tree",
+          "group": "z@1.5"
         },
         {
           "command": "specNav.showLog",
@@ -298,8 +309,8 @@
       "properties": {
         "specNav.requirement.startPattern": {
           "type": "string",
-          "default": "^\\s*\\[(?<id>[A-Za-z][\\w.\\-]*?)(?:\\s*/\\s*(?<version>[^\\]\\s/]+))?\\]\\s*(?<title>.*?)\\s*$",
-          "markdownDescription": "Regex de la **ligne d'en-tête** d'une exigence. Groupes nommés `id` (obligatoire), `version` et `title` (optionnels) — sans groupes nommés : groupe 1 = id, groupe 2 = titre. Des parenthèses entourant tout le titre sont retirées.\n\nDéfaut : `[REQ-001/2] (Titre)` ; `[REQ-001] Titre` (sans version) reste reconnu.",
+          "default": "^\\s*\\[(?<id>[A-Za-z][\\w.\\-]*)\\s*/\\s*(?<version>[^\\]\\s/]+)\\]\\s*(?<title>\\(.*\\))?\\s*$",
+          "markdownDescription": "Regex de la **ligne d'en-tête** d'une exigence. Groupes nommés `id` (obligatoire), `version` et `title` (optionnels) — sans groupes nommés : groupe 1 = id, groupe 2 = titre. Des parenthèses entourant tout le titre sont retirées.\n\nDéfaut : `[REQ-001/2] (Titre)` — version obligatoire, titre entre parenthèses, rien d'autre sur la ligne (un texte comme `[Texte-test].` n'est pas un en-tête).\n\n**Dans `settings.json`, chaque `\\` doit être doublé** (`\\\\s`, `\\\\[`…) ; la commande *Spec : Écrire les regex par défaut dans les paramètres* le fait pour vous.",
           "order": 1
         },
         "specNav.requirement.endPattern": {

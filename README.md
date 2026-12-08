@@ -32,7 +32,11 @@ Parent : SYS-001/1                           ← référence vers la version 1 d
 [ReqEnd]                                     ← fin
 ```
 
-L'ancien format `[SRS-NAV-001] Titre` (sans version ni parenthèses) reste reconnu.
+L'en-tête est **strict** : version obligatoire, titre entre parenthèses (ou absent, il est alors lu sur la ligne suivante), rien d'autre sur la ligne. Un texte comme `[Text-test].` ou `[Voir annexe]` n'est donc jamais pris pour un en-tête. Pour accepter aussi l'ancien format `[SRS-NAV-001] Titre` (sans version), dans `settings.json` :
+
+```jsonc
+"specNav.requirement.startPattern": "^\\s*\\[(?<id>[A-Za-z][\\w.\\-]*?)(?:\\s*/\\s*(?<version>[^\\]\\s/]+))?\\]\\s*(?<title>.*?)\\s*$"
+```
 
 ### Versions des exigences
 - La version (`/2`, `/1.3`, `/B`…) est affichée partout : arbre, survol, plan, graphe, rapport de comparaison.
@@ -75,7 +79,9 @@ Le dossier `examples/` contient 5 spécifications d'exemple (3 Word, 2 PDF) dont
 
 ## Configuration des expressions régulières
 
-Tous les paramètres sont sous `specNav.*` (commande **Spec : Paramètres de Spec Navigator**). Ils peuvent être définis par projet dans `.vscode/settings.json`. Un changement de regex ré-analyse instantanément les documents (le texte extrait est en cache).
+Tous les paramètres sont sous `specNav.*` (commande **Spec : Paramètres de Spec Navigator**).
+
+> **Les `\` dans `settings.json`** : c'est du JSON, chaque `\` d'une regex doit être **doublé** (`\s` s'écrit `"\\s"`, `\[` s'écrit `"\\["`). L'écran des paramètres, lui, affiche et accepte la regex avec des `\` simples : une regex copiée de l'un vers l'autre perd donc ses `\`. La commande **Spec : Écrire les regex par défaut dans les paramètres** écrit les regex par défaut dans `settings.json` avec le bon échappement, comme point de départ ; et l'extension avertit si une regex semble avoir perdu ses `\` (`s*` au lieu de `\s*`). Ils peuvent être définis par projet dans `.vscode/settings.json`. Un changement de regex ré-analyse instantanément les documents (le texte extrait est en cache).
 
 | Paramètre | Rôle | Groupes |
 |---|---|---|
@@ -177,7 +183,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 37 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
+- `npm test` : 39 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

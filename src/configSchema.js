@@ -12,7 +12,7 @@ const { DEFAULT_OPTIONS: D } = require('./core/defaults');
 const SETTINGS = [
   // --- Délimitation des exigences
   { key: 'requirement.startPattern', option: 'startPattern', type: 'string', default: D.startPattern, order: 1,
-    md: 'Regex de la **ligne d\'en-tête** d\'une exigence. Groupes nommés `id` (obligatoire), `version` et `title` (optionnels) — sans groupes nommés : groupe 1 = id, groupe 2 = titre. Des parenthèses entourant tout le titre sont retirées.\n\nDéfaut : `[REQ-001/2] (Titre)` ; `[REQ-001] Titre` (sans version) reste reconnu.' },
+    md: 'Regex de la **ligne d\'en-tête** d\'une exigence. Groupes nommés `id` (obligatoire), `version` et `title` (optionnels) — sans groupes nommés : groupe 1 = id, groupe 2 = titre. Des parenthèses entourant tout le titre sont retirées.\n\nDéfaut : `[REQ-001/2] (Titre)` — version obligatoire, titre entre parenthèses, rien d\'autre sur la ligne (un texte comme `[Texte-test].` n\'est pas un en-tête).\n\n**Dans `settings.json`, chaque `\\` doit être doublé** (`\\\\s`, `\\\\[`…) ; la commande *Spec : Écrire les regex par défaut dans les paramètres* le fait pour vous.' },
   { key: 'requirement.endPattern', option: 'endPattern', type: 'string', default: D.endPattern, order: 2,
     md: 'Regex de la **ligne de fin** d\'une exigence (défaut : `[ReqEnd]`).' },
   { key: 'requirement.attributePattern', option: 'attributePattern', type: 'string', default: D.attributePattern, order: 3,

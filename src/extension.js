@@ -9,6 +9,7 @@ const { registerProviders, revealRequirement, openSpecView, viewUri, keyFromView
 const { GraphPanel } = require('./ui/graphPanel');
 const { DiffPanel, registerDiffContentProvider } = require('./ui/diffPanel');
 const { setting } = require('./config');
+const { SETTINGS } = require('./configSchema');
 const { specFamily } = require('./core/model');
 
 /**
@@ -255,6 +256,27 @@ function activate(context) {
     if (!items.length) { vscode.window.showInformationMessage('Aucune exigence indexée.'); return; }
     const pick = await vscode.window.showQuickPick(items, { title: `Aller à une exigence (${items.length})`, placeHolder: 'Identifiant, titre ou texte…', matchOnDescription: true, matchOnDetail: true });
     if (pick) await revealRequirement(index, pick.req, { preview: false });
+  });
+
+  cmd('specNav.writeDefaultRegexes', async () => {
+    // Écrites via l'API de configuration : VS Code double lui-même les « \\ » dans settings.json
+    const KEYS = ['requirement.startPattern', 'requirement.endPattern', 'requirement.attributePattern', 'requirement.attributesStartPattern',
+      'requirement.notePattern', 'requirement.referencePattern', 'extraction.ignoreLinePatterns'];
+    const hasWs = !!vscode.workspace.workspaceFolders?.length;
+    /** @type {(vscode.QuickPickItem & { target: vscode.ConfigurationTarget })[]} */
+    const targets = [
+      ...(hasWs ? [{ label: '$(folder) Espace de travail', description: '.vscode/settings.json', target: vscode.ConfigurationTarget.Workspace }] : []),
+      { label: '$(account) Utilisateur', description: 'tous les projets', target: vscode.ConfigurationTarget.Global }
+    ];
+    const pick = targets.length > 1 ? await vscode.window.showQuickPick(targets, { title: 'Écrire les regex par défaut (avec les « \\ » correctement doublés)', placeHolder: 'Où écrire les regex ?' }) : targets[0];
+    if (!pick) return;
+    const cfg = vscode.workspace.getConfiguration('specNav');
+    for (const k of KEYS) {
+      const def = SETTINGS.find(s => s.key === k);
+      if (def) await cfg.update(k, def.default, pick.target);
+    }
+    await vscode.commands.executeCommand(pick.target === vscode.ConfigurationTarget.Workspace ? 'workbench.action.openWorkspaceSettingsFile' : 'workbench.action.openSettingsJson');
+    vscode.window.showInformationMessage(`Regex par défaut écrites (${KEYS.length} paramètres) : modifiez-les à partir de là, en gardant les « \\ » doublés.`);
   });
 
   cmd('specNav.openSettings', () => vscode.commands.executeCommand('workbench.action.openSettings', 'specNav.'));

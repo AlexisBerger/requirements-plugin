@@ -9,10 +9,11 @@
 const DEFAULT_OPTIONS = {
   // ---- Délimitation des exigences -------------------------------------
   /**
-   * Ligne d'en-tête « [<id>/<version>] (<titre>) » : groupes nommés `id` (obligatoire), `version` et `title` (optionnels).
-   * Les parenthèses autour du titre sont retirées ; « [<id>] Titre » reste accepté.
+   * Ligne d'en-tête « [<id>/<version>] (<titre>) » : groupes nommés `id`, `version` et `title`.
+   * La version est obligatoire et le titre, entre parenthèses, est le seul contenu autorisé après le crochet :
+   * un texte comme « [Texte-test]. » n'est donc pas pris pour un en-tête. Les parenthèses du titre sont retirées.
    */
-  startPattern: '^\\s*\\[(?<id>[A-Za-z][\\w.\\-]*?)(?:\\s*/\\s*(?<version>[^\\]\\s/]+))?\\]\\s*(?<title>.*?)\\s*$',
+  startPattern: '^\\s*\\[(?<id>[A-Za-z][\\w.\\-]*)\\s*/\\s*(?<version>[^\\]\\s/]+)\\]\\s*(?<title>\\(.*\\))?\\s*$',
   /** Ligne de fin d'exigence. */
   endPattern: '^\\s*\\[ReqEnd\\]\\s*$',
   /** Marqueur optionnel séparant le texte des attributs (ex. « Attributs : »). */

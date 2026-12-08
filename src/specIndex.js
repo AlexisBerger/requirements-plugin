@@ -4,6 +4,7 @@
 const vscode = require('vscode');
 const path = require('path');
 const { SpecModel } = require('./core/model');
+const { suspiciousPatterns } = require('./core/fileOverrides');
 const { parseRequirements } = require('./core/parser');
 const { extractText, SUPPORTED_EXT } = require('./extract');
 const { setting, coreOptions, PARSE_KEYS } = require('./config');
@@ -63,6 +64,7 @@ class SpecIndex {
     try {
       // Vérifie la validité des regex (globales et par fichier) avant de les appliquer
       SpecModel.validate(opts);
+      this.warnUnescaped(opts);
       if (reparse) this.model.reparseAll(opts); else this.model.options = opts;
       return true;
     } catch (e) {
@@ -72,6 +74,23 @@ class SpecIndex {
         .then(a => a && vscode.commands.executeCommand('specNav.openSettings'));
       return false;
     }
+  }
+
+  /** Avertit (une fois par jeu de regex) si une regex semble avoir perdu ses « \\ » dans settings.json. */
+  warnUnescaped(/** @type {Record<string, any>} */ opts) {
+    const bad = suspiciousPatterns(opts);
+    const sig = JSON.stringify(bad);
+    if (!bad.length || sig === this._lastUnescapedWarning) { if (!bad.length) this._lastUnescapedWarning = ''; return; }
+    this._lastUnescapedWarning = sig;
+    for (const b of bad) this.log.appendLine(`[config] regex suspecte (« \\ » manquants ?) : ${b.name} = ${b.pattern}`);
+    const names = bad.map(b => b.name).join(', ');
+    vscode.window.showWarningMessage(
+      `Spec Navigator : ${names} semble avoir perdu ses « \\ » (« s* » au lieu de « \\s* »). Dans settings.json, chaque « \\ » doit être doublé : « \\\\s* », « \\\\[ ».`,
+      'Écrire les regex par défaut', 'Ouvrir settings.json'
+    ).then(a => {
+      if (a === 'Écrire les regex par défaut') vscode.commands.executeCommand('specNav.writeDefaultRegexes');
+      if (a === 'Ouvrir settings.json') vscode.commands.executeCommand(vscode.workspace.workspaceFolders?.length ? 'workbench.action.openWorkspaceSettingsFile' : 'workbench.action.openSettingsJson');
+    });
   }
 
   get externalFiles() {

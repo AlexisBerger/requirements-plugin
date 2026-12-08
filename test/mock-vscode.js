@@ -7,7 +7,7 @@ const { URL, pathToFileURL, fileURLToPath } = require('url');
 const pkg = require('../package.json');
 const state = {
   commands: new Map(), providers: {}, contentProviders: new Map(), panels: [], messages: [], opened: [], config: {},
-  files: [], treeViews: [], diagnostics: new Map(), editors: []
+  files: [], treeViews: [], updates: [], diagnostics: new Map(), editors: []
 };
 
 class EventEmitter {
@@ -62,7 +62,8 @@ function config() {
       const full = 'specNav.' + key;
       if (full in state.config) return state.config[full];
       return full in props ? props[full].default : def;
-    }
+    },
+    update: async (key, value, target) => { state.config['specNav.' + key] = value; state.updates.push([key, value, target]); }
   };
 }
 
@@ -74,7 +75,7 @@ const vscode = {
   SymbolKind: { Key: 19, Property: 6 },
   DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
   OverviewRulerLane: { Left: 1 }, TextEditorRevealType: { InCenterIfOutsideViewport: 2 },
-  ProgressLocation: { Window: 10, Notification: 15 }, StatusBarAlignment: { Left: 1 }, ViewColumn: { Active: -1, Beside: -2 },
+  ProgressLocation: { Window: 10, Notification: 15 }, ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 }, StatusBarAlignment: { Left: 1 }, ViewColumn: { Active: -1, Beside: -2 },
   workspace: {
     workspaceFolders: [{ uri: Uri.file(path.join(__dirname, '..', 'examples')), name: 'examples', index: 0 }],
     getConfiguration: () => config(),

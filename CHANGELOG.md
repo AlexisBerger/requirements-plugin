@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.0
+- **En-tête strict par défaut** `[<id>/<version>] (<titre>)` : version obligatoire, titre entre parenthèses, rien d'autre sur la ligne. Un texte comme `[Text-test].` n'est plus pris pour un en-tête. L'ancien format `[id] Titre` n'est plus reconnu par défaut (regex de compatibilité dans le README).
+- Nouvelle commande **Spec : Écrire les regex par défaut dans les paramètres** : écrit les regex dans `settings.json` avec les `\` correctement doublés.
+- Avertissement quand une regex semble avoir perdu ses `\` (`s*` au lieu de `\s*`), y compris dans `fileOverrides`.
+
 ## 1.5.0
 - Comparaison : case **« Seulement les exigences ayant changé de version »**. Les exigences modifiées ou renommées sans changement de numéro de version sont comptées comme inchangées (compteurs, sommaire, exports `.diff` et CSV) ; ajouts et suppressions conservés. Choix mémorisé.
 
