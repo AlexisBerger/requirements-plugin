@@ -116,7 +116,7 @@ class SpecTreeProvider {
         const md = new vscode.MarkdownString();
         md.appendMarkdown(`**${r.id}**${r.version ? ` · version ${r.version}` : ''} — ${r.title}\n\n`);
         md.appendText(r.text.length > 600 ? r.text.slice(0, 600) + '…' : r.text);
-        if (r.attributes.length) md.appendMarkdown('\n\n' + r.attributes.map(a => `- *${a.key}* : ${a.value}`).join('\n'));
+        if (r.attributes.length) md.appendMarkdown('\n\n' + r.attributes.map(a => `- *${a.key}* : ${a.value.replace(/\n/g, '  \n  ')}`).join('\n'));
         item.tooltip = md;
         item.contextValue = 'req';
         item.command = { command: 'specNav.revealRequirement', title: 'Afficher', arguments: [node.uid] };
@@ -136,7 +136,7 @@ class SpecTreeProvider {
       case 'attr': {
         const a = /** @type {Requirement} */ (m.byUid.get(node.uid)).attributes[node.i];
         const item = new vscode.TreeItem(a.key, None);
-        item.description = a.value;
+        item.description = a.value.replace(/\n/g, ' ');
         item.tooltip = `${a.key} : ${a.value}`;
         item.iconPath = new vscode.ThemeIcon('symbol-field');
         return item;

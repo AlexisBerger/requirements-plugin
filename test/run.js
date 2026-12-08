@@ -44,7 +44,7 @@ test('parseur : en-tête, texte, attributs, fin', () => {
     'Le système doit faire A.',
     'Voir REQ-2 et SYS-10.',
     'Priorité : Haute',
-    'Statut = Validé',
+    'Statut: Validé',
     '[ReqEnd]',
     '[REQ-2] Second',
     'Texte',
@@ -58,6 +58,52 @@ test('parseur : en-tête, texte, attributs, fin', () => {
   assert.deepStrictEqual(a.attributes.map(x => [x.key, x.value]), [['Priorité', 'Haute'], ['Statut', 'Validé']]);
   assert.deepStrictEqual(a.occurrences.map(o => o.id), ['REQ-2', 'SYS-10']);
   assert.strictEqual(r.issues.length, 0);
+});
+
+test('attributs : texte sur plusieurs lignes', () => {
+  const r = parseRequirements([
+    '[R-1/1] (T)',
+    'Le système doit :',
+    '- démarrer en moins de 10 s ;',
+    '- s\'arrêter proprement.',
+    'Priorité: Haute',
+    'Description: Le temps est mesuré',
+    'depuis la mise sous tension',
+    'jusqu\'à l\'affichage.',
+    'Justification:',
+    'Exigence contractuelle, voir SYS-001/2.',
+    'Statut: Validé',
+    '[ReqEnd]'
+  ].join('\n')).requirements[0];
+  assert.deepStrictEqual(r.textLines, ['Le système doit :', '- démarrer en moins de 10 s ;', '- s\'arrêter proprement.']);
+  assert.deepStrictEqual(r.attributes.map(a => [a.key, a.value]), [
+    ['Priorité', 'Haute'],
+    ['Description', 'Le temps est mesuré\ndepuis la mise sous tension\njusqu\'à l\'affichage.'],
+    ['Justification', 'Exigence contractuelle, voir SYS-001/2.'],
+    ['Statut', 'Validé']
+  ]);
+  assert.deepStrictEqual(r.attributes[1].lines, [5, 6, 7]);
+  // les références dans une ligne de continuation sont détectées
+  assert.deepStrictEqual(r.occurrences.map(o => `${o.id}/${o.version}`), ['SYS-001/2']);
+});
+
+test('attributs : liste de clés autorisées', () => {
+  const t = '[R-1/1] (T)\nPremière ligne.\nNote : une phrase avec deux points.\nPriorité: Haute\n[ReqEnd]';
+  assert.deepStrictEqual(parseRequirements(t).requirements[0].attributes.map(a => a.key), ['Note', 'Priorité']);
+  const r = parseRequirements(t, { attributeKeys: ['priorité', 'Statut'] }).requirements[0];
+  assert.deepStrictEqual(r.attributes.map(a => a.key), ['Priorité']);
+  assert.deepStrictEqual(r.textLines, ['Première ligne.', 'Note : une phrase avec deux points.']);
+});
+
+test('attributs sur plusieurs lignes : comparaison', () => {
+  const P = t => parseRequirements(t).requirements;
+  const a = P('[R-1/1] (T)\nTexte.\nDescription: ligne un\nligne deux\nStatut: Validé\n[ReqEnd]');
+  const b = P('[R-1/1] (T)\nTexte.\nDescription: ligne un ligne\ndeux\nStatut: Validé\n[ReqEnd]');
+  const c = P('[R-1/2] (T)\nTexte.\nDescription: ligne un\nligne trois\nStatut: Validé\n[ReqEnd]');
+  assert.strictEqual(compareSpecs(a, b).stats.unchanged, 1, 'retours à la ligne différents : identique');
+  const res = compareSpecs(a, c);
+  assert.deepStrictEqual(res.items[0].parts, ['version', 'attributs']);
+  assert.ok(res.items[0].rows.some(r => r.type === 'add' && r.text === 'Description: ligne un ligne trois'));
 });
 
 test('parseur : marqueur « Attributs : » et texte contenant « : »', () => {

@@ -17,8 +17,14 @@ const DEFAULT_OPTIONS = {
   endPattern: '^\\s*\\[ReqEnd\\]\\s*$',
   /** Marqueur optionnel séparant le texte des attributs (ex. « Attributs : »). */
   attributesStartPattern: '^\\s*(?:Attributs?|Attributes)\\s*:?\\s*$',
-  /** Ligne d'attribut : groupes nommés `key` et `value`. */
-  attributePattern: '^\\s*(?<key>[A-Za-zÀ-ÿ][\\wÀ-ÿ .\\/\\-]{0,40}?)\\s*(?::|=|\\||\\t)\\s*(?<value>\\S.*?)\\s*$',
+  /**
+   * Première ligne d'un attribut « <clé>: <texte> » : groupes nommés `key` (1 à 4 mots) et `value`.
+   * Les lignes suivantes qui ne sont pas un nouvel attribut prolongent la valeur (texte sur plusieurs lignes).
+   * « | » et la tabulation sont aussi acceptés (tableaux Word à 2 colonnes).
+   */
+  attributePattern: "^\\s*(?<key>[A-Za-zÀ-ÿ][\\wÀ-ÿ'’.\\/\\-]*(?: [\\wÀ-ÿ'’.\\/\\-]+){0,3})\\s*(?::|\\||\\t)(?!//)\\s*(?<value>.*?)\\s*$",
+  /** Si non vide, seules ces clés (insensible à la casse) ouvrent un attribut : évite qu'une phrase « … : … » du texte soit prise pour un attribut. */
+  attributeKeys: [],
   /** Identifiants cités dans le contenu (références) : groupe nommé `id`, et `version` optionnel (« SYS-001/2 » cite la version 2). */
   referencePattern: '\\b(?<id>[A-Z][A-Z0-9]*(?:[-_.][A-Z0-9]+)*[-_.]\\d+)(?:/(?<version>[0-9A-Za-z]+(?:\\.[0-9A-Za-z]+)*))?(?![\\w/])',
   /** Drapeaux appliqués à toutes les regex ci-dessus (ex. « i », « u »). */

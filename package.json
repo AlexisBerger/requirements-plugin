@@ -2,7 +2,7 @@
   "name": "spec-navigator",
   "displayName": "Spec Navigator — Exigences Word & PDF",
   "description": "Indexe les exigences de spécifications Word/PDF, compare deux versions (diff façon git) et navigue dans la traçabilité entre documents via un graphe.",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "publisher": "spec-navigator",
   "license": "MIT",
   "engines": {
@@ -310,9 +310,18 @@
         },
         "specNav.requirement.attributePattern": {
           "type": "string",
-          "default": "^\\s*(?<key>[A-Za-zÀ-ÿ][\\wÀ-ÿ .\\/\\-]{0,40}?)\\s*(?::|=|\\||\\t)\\s*(?<value>\\S.*?)\\s*$",
-          "markdownDescription": "Regex d'une **ligne d'attribut** (groupes nommés `key` et `value`). Séparateurs reconnus par défaut : `:` `=` `|` (cellules de tableau Word) et tabulation.",
+          "default": "^\\s*(?<key>[A-Za-zÀ-ÿ][\\wÀ-ÿ'’.\\/\\-]*(?: [\\wÀ-ÿ'’.\\/\\-]+){0,3})\\s*(?::|\\||\\t)(?!//)\\s*(?<value>.*?)\\s*$",
+          "markdownDescription": "Regex de la **première ligne d'un attribut** `<clé>: <texte>` (groupes nommés `key` et `value`). Les lignes suivantes qui ne sont pas un nouvel attribut prolongent la valeur : le texte d'un attribut peut s'étendre sur **plusieurs lignes**, et peut aussi commencer à la ligne suivante (`Description:` seul). Par défaut : clé de 1 à 4 mots, séparateur `:` (ou `|` / tabulation pour les tableaux Word à 2 colonnes).",
           "order": 3
+        },
+        "specNav.requirement.attributeKeys": {
+          "type": "array",
+          "default": [],
+          "markdownDescription": "Liste des **clés d'attribut** autorisées (ex. `[\"Priorité\", \"Statut\", \"Description\"]`, casse ignorée). Si elle est renseignée, seules ces clés ouvrent un attribut : une phrase du texte contenant `:` n'est jamais prise pour un attribut. Vide = toute clé reconnue par `attributePattern`.",
+          "order": 3.5,
+          "items": {
+            "type": "string"
+          }
         },
         "specNav.requirement.attributesStartPattern": {
           "type": "string",
@@ -402,6 +411,13 @@
               "regexFlags": {
                 "type": "string",
                 "description": "Drapeaux des regex (ex. « i »)."
+              },
+              "attributeKeys": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Clés d'attribut autorisées (vide = toutes)."
               },
               "trailingAttributes": {
                 "type": "boolean"

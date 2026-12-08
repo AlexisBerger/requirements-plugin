@@ -4,7 +4,8 @@
 const { DEFAULT_OPTIONS } = require('./defaults');
 
 /**
- * @typedef {{ key: string, value: string, line: number }} Attribute
+ * @typedef {{ key: string, value: string, line: number, lines: number[] }} Attribute
+ *   value : texte de l'attribut (lignes séparées par « \n » s'il s'étend sur plusieurs lignes) ; lines : toutes ses lignes
  * @typedef {{ id: string, version?: string, line: number, col: number, len: number, known?: boolean }} RefOccurrence
  * @typedef {{
  *   id: string, version: string, title: string,
@@ -40,6 +41,7 @@ function compileOptions(options = {}) {
     attrStart: o.attributesStartPattern ? compile(o.attributesStartPattern, flags, 'attributesStartPattern') : null,
     attr: compile(o.attributePattern, flags, 'attributePattern'),
     ref: o.referencePattern ? compile(o.referencePattern, gflags, 'referencePattern') : null,
+    keys: Array.isArray(o.attributeKeys) && o.attributeKeys.length ? new Set(o.attributeKeys.map((/** @type {string} */ k) => String(k).trim().toLowerCase())) : null,
     ignore: (o.ignoreLinePatterns || []).filter(Boolean).map((p, i) => compile(p, flags, `ignoreLinePatterns[${i}]`))
   };
 }
@@ -147,8 +149,12 @@ function finalize(cur, endLine, closed, lines, rx) {
     textPart = body.slice(0, markerIdx);
     attrPart = body.slice(markerIdx + 1);
   } else if (rx.o.trailingAttributes) {
-    let k = body.length;
-    while (k > 0 && rx.attr.test(lines[body[k - 1]])) k--;
+    // Les attributs commencent à la première ligne « clé: texte » ; les lignes suivantes qui ne sont pas
+    // un nouvel attribut prolongent sa valeur. La première ligne du corps reste du texte, sauf si toutes
+    // les lignes sont des attributs.
+    const isAttr = body.map(n => !!attrMatch(lines[n], rx));
+    let k = isAttr.every(Boolean) ? 0 : isAttr.indexOf(true, 1);
+    if (k < 0) k = body.length;
     textPart = body.slice(0, k);
     attrPart = body.slice(k);
   }
@@ -157,11 +163,13 @@ function finalize(cur, endLine, closed, lines, rx) {
   const attributes = [];
   const textLineNumbers = [...textPart];
   for (const n of attrPart) {
-    const m = rx.attr.exec(lines[n]);
-    if (m && group(m, 'key', 1)) {
-      attributes.push({ key: group(m, 'key', 1).trim(), value: (group(m, 'value', 2) || '').trim(), line: n });
+    const a = attrMatch(lines[n], rx);
+    if (a) {
+      attributes.push({ key: a.key, value: a.value, line: n, lines: [n] });
     } else if (attributes.length) {
-      attributes[attributes.length - 1].value += ' ' + lines[n].trim();
+      const last = attributes[attributes.length - 1];
+      last.value = last.value ? last.value + '\n' + lines[n].trim() : lines[n].trim();
+      last.lines.push(n);
     } else {
       textLineNumbers.push(n);
     }
@@ -218,6 +226,23 @@ function finalize(cur, endLine, closed, lines, rx) {
     textLineNumbers,
     occurrences
   };
+}
+
+/**
+ * Ligne d'attribut « clé: texte » → { key, value }, ou null.
+ * Une clé seule (« Description: », texte sur les lignes suivantes) n'est admise que si elle fait au plus 2 mots,
+ * pour ne pas prendre une phrase d'introduction (« Le système doit : ») pour un attribut.
+ * @param {string} line @param {ReturnType<typeof compileOptions>} rx
+ */
+function attrMatch(line, rx) {
+  const m = rx.attr.exec(line);
+  if (!m) return null;
+  const key = (group(m, 'key', 1) || '').trim();
+  if (!key) return null;
+  const value = (group(m, 'value', 2) || '').trim();
+  if (!value && key.split(/\s+/).length > 2) return null;
+  if (rx.keys && !rx.keys.has(key.toLowerCase())) return null;
+  return { key, value };
 }
 
 /** « (Titre) » → « Titre » (seulement si les parenthèses entourent tout le titre). */

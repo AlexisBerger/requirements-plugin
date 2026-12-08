@@ -119,7 +119,10 @@ function reqToLines(/** @type {Requirement} */ req, options = {}) {
   return [
     ws(`[${req.id}${req.version ? '/' + req.version : ''}] ${req.title}`),
     ...textUnits(req, o),
-    ...req.attributes.map(a => ws(`${a.key}: ${a.value}`)),
+    // Valeur sur plusieurs lignes : une seule ligne si les espaces sont ignorés (retours à la ligne PDF), sinon une ligne par ligne
+    ...req.attributes.flatMap(a => o.diffIgnoreWhitespace
+      ? [ws(`${a.key}: ${a.value}`)]
+      : `${a.key}: ${a.value}`.split('\n').map((l, i) => i ? '  ' + l : l)),
     '[ReqEnd]'
   ];
 }

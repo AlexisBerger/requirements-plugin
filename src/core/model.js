@@ -128,7 +128,7 @@ class SpecModel {
         for (const r of s.requirements) {
           const have = new Set(r.occurrences.map(o => `${o.line}:${o.col}`));
           r.occurrences = r.occurrences.filter(o => !o.known);
-          for (const n of [r.headerLine, ...r.textLineNumbers, ...r.attributes.map(a => a.line)]) {
+          for (const n of [r.headerLine, ...r.textLineNumbers, ...r.attributes.flatMap(a => a.lines || [a.line])]) {
             const line = s.lines[n];
             if (line === undefined) continue;
             known.lastIndex = 0;

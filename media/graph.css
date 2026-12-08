@@ -48,7 +48,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 #details .text { white-space: pre-wrap; line-height: 1.45; padding: 8px; border-radius: 3px; background: var(--vscode-textCodeBlock-background, rgba(127,127,127,.1)); }
 #details table.attrs { border-collapse: collapse; margin-top: 8px; width: 100%; font-size: 12px; }
 #details table.attrs th { text-align: left; font-weight: 500; color: var(--vscode-descriptionForeground, #999); padding: 2px 8px 2px 0; vertical-align: top; white-space: nowrap; }
-#details table.attrs td { padding: 2px 0; }
+#details table.attrs td { padding: 2px 0; white-space: pre-wrap; }
 #details ul { list-style: none; margin: 0; padding: 0; }
 #details ul.refs li, #details ul.plain li { padding: 3px 0; line-height: 1.35; }
 #details ul.refs a { color: inherit; }

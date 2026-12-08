@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0
+- **Attributs sur plusieurs lignes** au format `<clé>: <texte>` : les lignes suivantes prolongent la valeur, qui peut aussi commencer à la ligne suivante (`Description:` seul). Valeurs multi-lignes affichées dans le survol, le plan, l'arbre et le graphe ; références détectées dans toutes les lignes.
+- Nouveau paramètre `specNav.requirement.attributeKeys` (clés autorisées, aussi utilisable dans `fileOverrides`).
+- `attributePattern` par défaut : séparateur `:` (plus `=`), clé de 1 à 4 mots ; `|` et tabulation restent acceptés pour les tableaux Word.
+
 ## 1.2.0
 - **Regex par fichier** : paramètre `specNav.requirement.fileOverrides` (motif glob + regex redéfinies), règles cumulables, validation avec le nom de la règle fautive, mention « regex dédiées » dans l'arbre. Survol et F12 utilisent la regex de références du fichier.
 

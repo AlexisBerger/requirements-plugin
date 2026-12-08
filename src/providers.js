@@ -184,7 +184,7 @@ function registerProviders(context, index) {
       }
       const md = new vscode.MarkdownString('', true);
       md.isTrusted = { enabledCommands: ['specNav.revealRequirement', 'specNav.showInGraph', 'specNav.showReferences'] };
-      md.supportHtml = false;
+      md.supportHtml = true; // <br> des valeurs d'attribut sur plusieurs lignes (texte échappé)
       defs.forEach((r, k) => {
         const spec = index.model.specs.get(/** @type {string} */ (r.specKey));
         if (k) md.appendMarkdown('\n\n---\n\n');
@@ -198,7 +198,7 @@ function registerProviders(context, index) {
         if (text) md.appendMarkdown(text.split('\n').map(esc).join('  \n') + '\n\n');
         if (r.attributes.length) {
           md.appendMarkdown('| Attribut | Valeur |\n|---|---|\n');
-          for (const a of r.attributes) md.appendMarkdown(`| ${esc(a.key)} | ${esc(a.value)} |\n`);
+          for (const a of r.attributes) md.appendMarkdown(`| ${esc(a.key)} | ${a.value.split('\n').map(esc).join('<br>')} |\n`);
           md.appendMarkdown('\n');
         }
         const out = (index.model.outgoing.get(/** @type {string} */ (r.uid)) || []).length;
@@ -257,7 +257,11 @@ function registerProviders(context, index) {
         const end = Math.min(r.endLine, doc.lineCount - 1);
         const sym = new vscode.DocumentSymbol(r.version ? `${r.id}/${r.version}` : r.id, r.title, vscode.SymbolKind.Key,
           new vscode.Range(r.headerLine, 0, end, doc.lineAt(end).text.length), doc.lineAt(r.headerLine).range);
-        sym.children = r.attributes.map(a => new vscode.DocumentSymbol(a.key, a.value, vscode.SymbolKind.Property, doc.lineAt(a.line).range, doc.lineAt(a.line).range));
+        sym.children = r.attributes.map(a => {
+          const last = Math.min((a.lines || [a.line]).slice(-1)[0], doc.lineCount - 1);
+          return new vscode.DocumentSymbol(a.key, a.value.replace(/\n/g, ' '), vscode.SymbolKind.Property,
+            new vscode.Range(a.line, 0, last, doc.lineAt(last).text.length), doc.lineAt(a.line).range);
+        });
         return sym;
       });
     }
@@ -341,7 +345,7 @@ function registerProviders(context, index) {
       const h = line(q.headerLine); if (h) r.header.push(h);
       for (let n = q.headerLine; n <= q.endLine; n++) { inside.add(n); const l = line(n); if (l) r.body.push(l); }
       if (q.closed) { const e = line(q.endLine); if (e) r.end.push(e); }
-      for (const a of q.attributes) { const l = line(a.line); if (l) r.attr.push(l); }
+      for (const a of q.attributes) for (const n of a.lines || [a.line]) { const l = line(n); if (l) r.attr.push(l); }
       for (const o of q.occurrences) r.ref.push(new vscode.Range(o.line, o.col, o.line, o.col + o.len));
     }
     for (let n = 0; n < doc.lineCount; n++) if (!inside.has(n) && doc.lineAt(n).text.trim()) r.outside.push(doc.lineAt(n).range);

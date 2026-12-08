@@ -46,7 +46,16 @@ L'ancien format `[SRS-NAV-001] Titre` (sans version ni parenthèses) reste recon
 - Désactivable avec `specNav.references.checkReferenceVersions` ; gravité réglable avec `specNav.diagnostics.staleReferences`.
 
 Les attributs sont reconnus :
-- en fin d'exigence, sous la forme `clé : valeur`, `clé = valeur`, `clé<tab>valeur` ;
+- en fin d'exigence, sous la forme `<clé>: <texte>` (clé de 1 à 4 mots). **Le texte peut s'étendre sur plusieurs lignes** : toute ligne qui n'est pas un nouvel attribut prolonge le précédent, et le texte peut commencer à la ligne suivante :
+  ```
+  Priorité: Haute
+  Description: Le temps est mesuré
+  depuis la mise sous tension.
+  Justification:
+  Exigence contractuelle, voir SYS-001/2.
+  [ReqEnd]
+  ```
+  Les attributs commencent à la première ligne `<clé>: <texte>` qui suit la première ligne du texte de l'exigence. Si votre texte contient des phrases avec `:` (« Note : … »), renseignez `specNav.requirement.attributeKeys` (ex. `["Priorité", "Statut", "Description"]`) : seules ces clés ouvriront alors un attribut ;
 - dans un **tableau Word à 2 colonnes** (rendu `clé | valeur`) ;
 - après un marqueur `Attributs :` (tout ce qui suit est un attribut).
 
@@ -155,7 +164,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 28 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
+- `npm test` : 31 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 
