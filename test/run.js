@@ -121,7 +121,7 @@ test('extraction des exemples Word et PDF (PDF.js)', async () => {
     specs[f] = await extractText(path.join(EX, f), { vendorDir: VENDOR, pdfEngine: 'pdfjs' });
     assert.ok(specs[f].includes('[ReqEnd]'), f);
   }
-  assert.ok(specs['SDD_Navigation_v1.0.pdf'].includes('[SDD-NAV-004] Composant SecureStore'));
+  assert.ok(specs['SDD_Navigation_v1.0.pdf'].includes('[SDD-NAV-004/1] (Composant SecureStore)'));
 });
 
 test('extraction PDF via pdftotext (si installé)', async function () {
@@ -153,17 +153,23 @@ test('diff : ajout, suppression, modification, renommage, déplacement', () => {
   const a = parseRequirements(specs['SRS_Navigation_v1.0.docx']).requirements;
   const b = parseRequirements(specs['SRS_Navigation_v2.0.docx']).requirements;
   const res = compareSpecs(a, b);
-  assert.deepStrictEqual(res.stats, { added: 1, removed: 1, modified: 2, renamed: 1, unchanged: 3, moved: 1 });
+  assert.deepStrictEqual(res.stats, { added: 1, removed: 1, modified: 2, renamed: 1, unchanged: 3, moved: 1, versionWarnings: 1 });
   const by = Object.fromEntries(res.items.map(i => [i.id, i]));
   assert.strictEqual(by['SRS-NAV-008'].status, 'added');
   assert.strictEqual(by['SRS-NAV-006'].status, 'removed');
-  assert.deepStrictEqual(by['SRS-NAV-001'].parts, ['texte']);
+  assert.deepStrictEqual(by['SRS-NAV-001'].parts, ['version', 'texte']);
+  assert.deepStrictEqual([by['SRS-NAV-001'].oldVersion, by['SRS-NAV-001'].version], ['1', '2']);
+  assert.strictEqual(by['SRS-NAV-001'].versionWarning, undefined);
   assert.deepStrictEqual(by['SRS-NAV-003'].parts, ['attributs']);
+  assert.strictEqual(by['SRS-NAV-003'].versionWarning, 'not-bumped');
   assert.strictEqual(by['SRS-NAV-010'].status, 'renamed');
   assert.strictEqual(by['SRS-NAV-010'].oldId, 'SRS-NAV-004');
   assert.ok(by['SRS-NAV-005'].moved);
   const ud = unifiedDiff(res, 'v1', 'v2', a, b);
-  assert.ok(ud.includes('-Statut: En revue\n+Statut: Validé'));
+  assert.ok(/^-Statut: En revue$/m.test(ud) && /^\+Statut: Validé$/m.test(ud));
+  assert.ok(/^-\[SRS-NAV-001\/1\] Algorithme de routage$/m.test(ud) && /^\+\[SRS-NAV-001\/2\] Algorithme de routage$/m.test(ud));
+  assert.ok(/^@@ .* MODIFIÉE SRS-NAV-001 v1 → v2$/m.test(ud));
+  assert.ok(ud.includes('SRS-NAV-003 v1 ⚠ contenu modifié sans changement de version'));
   assert.ok(/^@@ -\d+,\d+ \+\d+,\d+ @@ AJOUTÉE SRS-NAV-008$/m.test(ud));
 });
 
@@ -178,6 +184,51 @@ test('diff : surlignage mot à mot', () => {
   const w = wordDiff('délai de 2 s maximum', 'délai de 1 s maximum');
   assert.deepStrictEqual(w.a.filter(s => s.h).map(s => s.t), ['2']);
   assert.deepStrictEqual(w.b.filter(s => s.h).map(s => s.t), ['1']);
+});
+
+test('version : en-tête « [id/version] (titre) » et compatibilité « [id] Titre »', () => {
+  const r = parseRequirements([
+    '[SYS-001/2] (Calcul d\'itinéraire)', 'Texte.', '[ReqEnd]',
+    '[SYS-002 / 1.3a] (Positionnement (GNSS))', 'Texte.', '[ReqEnd]',
+    '[SYS-003] Ancien format', 'Texte.', '[ReqEnd]',
+    '[SYS-004/B] (a) et (b)', 'Texte.', '[ReqEnd]'
+  ].join('\n')).requirements;
+  assert.deepStrictEqual(r.map(x => [x.id, x.version, x.title]), [
+    ['SYS-001', '2', 'Calcul d\'itinéraire'],
+    ['SYS-002', '1.3a', 'Positionnement (GNSS)'],
+    ['SYS-003', '', 'Ancien format'],
+    ['SYS-004', 'B', '(a) et (b)']
+  ]);
+});
+
+test('version : références vers une version précise et liens obsolètes', () => {
+  const m = new SpecModel();
+  m.options = { ...DEFAULT_OPTIONS };
+  m.setSpec('sys', { name: 'sys', path: 'sys.docx', text: '[SYS-001/2] (A)\nx\n[ReqEnd]\n[SYS-002/3] (B)\ny\n[ReqEnd]' });
+  m.setSpec('srs', { name: 'srs', path: 'srs.docx', text: '[SRS-1/1] (C)\nCouvre SYS-001/1, SYS-002/V3, SYS-001 et SYS-002/4.\n[ReqEnd]' });
+  m.rebuild();
+  const r = m.byId.get('SRS-1')[0];
+  assert.deepStrictEqual(r.occurrences.map(o => `${o.id}/${o.version || ''}`), ['SYS-001/1', 'SYS-002/V3', 'SYS-001/', 'SYS-002/4']);
+  const issues = m.globalIssues('srs').filter(i => i.code === 'stale-reference');
+  assert.strictEqual(issues.length, 2);
+  assert.ok(/SYS-001\/1 obsolète.*version 2/.test(issues[0].message));
+  assert.ok(/SYS-002\/4 : cette version n'existe pas encore/.test(issues[1].message));
+  assert.deepStrictEqual(m.staleCitations(r.uid, m.byId.get('SYS-001')[0]), ['1']);
+  assert.strictEqual(m.staleCount(r.uid), 2);
+  assert.ok(m.graphData().edges.every(e => e[2] === 1));
+  m.reparseAll({ ...DEFAULT_OPTIONS, checkReferenceVersions: false });
+  assert.strictEqual(m.globalIssues('srs').filter(i => i.code === 'stale-reference').length, 0);
+});
+
+test('version : cohérence version / contenu dans la comparaison', () => {
+  const P = t => parseRequirements(t).requirements;
+  const a = P('[A-1/1] (T)\nx\n[ReqEnd]\n[A-2/3] (T)\nx\n[ReqEnd]\n[A-3/2] (T)\nx\n[ReqEnd]\n[A-4/1] (T)\nx\n[ReqEnd]');
+  const b = P('[A-1/2] (T)\ny\n[ReqEnd]\n[A-2/3] (T)\ny\n[ReqEnd]\n[A-3/1] (T)\nx\n[ReqEnd]\n[A-4/2] (T)\nx\n[ReqEnd]');
+  const res = compareSpecs(a, b);
+  assert.deepStrictEqual(res.items.map(i => [i.id, i.status, i.versionWarning]), [
+    ['A-1', 'modified', undefined], ['A-2', 'modified', 'not-bumped'], ['A-3', 'modified', 'downgraded'], ['A-4', 'modified', 'bumped-unchanged']
+  ]);
+  assert.strictEqual(res.stats.versionWarnings, 2);
 });
 
 // ------------------------------------------------------------------ extension (VS Code simulé)
@@ -217,10 +268,11 @@ test('extension : survol, définition, références, plan, CodeLens', async () =
   const refs = vs.__state.providers.references.provideReferences(doc, pos, { includeDeclaration: false });
   assert.ok(refs.length >= 4);
   const syms = vs.__state.providers.symbols.provideDocumentSymbols(doc);
-  assert.deepStrictEqual(syms.map(s => s.name), ['SDD-NAV-001', 'SDD-NAV-002', 'SDD-NAV-003', 'SDD-NAV-004']);
+  assert.deepStrictEqual(syms.map(s => s.name), ['SDD-NAV-001/1', 'SDD-NAV-002/1', 'SDD-NAV-003/1', 'SDD-NAV-004/1']);
   const lenses = vs.__state.providers.codeLens.provideCodeLenses(doc);
   assert.strictEqual(lenses.length, 12);
   assert.ok(lenses.some(l => /introuvable/.test(l.command.title)));
+  assert.ok(lenses.some(l => /1 vers une ancienne version/.test(l.command.title)));
   const ws = vs.__state.providers.workspaceSymbols.provideWorkspaceSymbols('kalman');
   assert.ok(ws.length === 0 || ws.every(s => /SRS/.test(s.name)));
   assert.strictEqual(vs.__state.providers.workspaceSymbols.provideWorkspaceSymbols('SYS-00').length, 6);
@@ -230,6 +282,7 @@ test('extension : survol, définition, références, plan, CodeLens', async () =
   assert.deepStrictEqual(t.map(x => m.specs.get(x.specKey).name), ['SRS_Navigation_v2.0.docx']);
   const diags = vs.__state.diagnostics.get(viewUri(sdd).toString());
   assert.ok(diags.some(d => /SRS-NAV-099/.test(d.message)));
+  assert.ok(diags.some(d => d.code === 'stale-reference' && /SRS-NAV-001\/1 obsolète.*version 2/.test(d.message)));
 });
 
 test('extension : panneau de comparaison + export .diff', async () => {
@@ -262,12 +315,12 @@ test('extension : graphe', async () => {
   await new Promise(r => setTimeout(r, 50));
   const ed = vs.window.activeTextEditor;
   assert.ok(ed.document.uri.path.includes('SYS_Spec'));
-  assert.ok(ed.document.lineAt(ed.revealed.start.line).text.startsWith('[SYS-002]'));
+  assert.ok(ed.document.lineAt(ed.revealed.start.line).text.startsWith('[SYS-002/2] (Positionnement)'));
 });
 
 test('extension : changement de regex → ré-analyse sans ré-extraction', async () => {
   const before = ext.index.model.allRequirements().length;
-  vs.__state.config['specNav.requirement.startPattern'] = '^\\s*\\[(?<id>SYS-\\d+)\\]\\s*(?<title>.*)$';
+  vs.__state.config['specNav.requirement.startPattern'] = '^\\s*\\[(?<id>SYS-\\d+)(?:/(?<version>[^\\]]+))?\\]\\s*(?<title>.*)$';
   ext.index.applyOptions(true);
   assert.strictEqual(ext.index.model.allRequirements().length, 6);
   delete vs.__state.config['specNav.requirement.startPattern'];

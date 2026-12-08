@@ -12,7 +12,7 @@ const { DEFAULT_OPTIONS: D } = require('./core/defaults');
 const SETTINGS = [
   // --- Délimitation des exigences
   { key: 'requirement.startPattern', option: 'startPattern', type: 'string', default: D.startPattern, order: 1,
-    md: 'Regex de la **ligne d\'en-tête** d\'une exigence. Groupes nommés `id` (obligatoire) et `title` (optionnel) — à défaut, groupes 1 et 2.\n\nDéfaut : `[REQ-001] Titre`.' },
+    md: 'Regex de la **ligne d\'en-tête** d\'une exigence. Groupes nommés `id` (obligatoire), `version` et `title` (optionnels) — sans groupes nommés : groupe 1 = id, groupe 2 = titre. Des parenthèses entourant tout le titre sont retirées.\n\nDéfaut : `[REQ-001/2] (Titre)` ; `[REQ-001] Titre` (sans version) reste reconnu.' },
   { key: 'requirement.endPattern', option: 'endPattern', type: 'string', default: D.endPattern, order: 2,
     md: 'Regex de la **ligne de fin** d\'une exigence (défaut : `[ReqEnd]`).' },
   { key: 'requirement.attributePattern', option: 'attributePattern', type: 'string', default: D.attributePattern, order: 3,
@@ -22,7 +22,7 @@ const SETTINGS = [
   { key: 'requirement.trailingAttributes', option: 'trailingAttributes', type: 'boolean', default: D.trailingAttributes, order: 5,
     md: 'Sans marqueur, considérer les **dernières lignes** de l\'exigence qui correspondent à `attributePattern` comme ses attributs.' },
   { key: 'requirement.referencePattern', option: 'referencePattern', type: 'string', default: D.referencePattern, order: 6,
-    md: 'Regex des **identifiants cités** dans une exigence (références vers d\'autres exigences). Groupe nommé `id` (ou la correspondance entière).' },
+    md: 'Regex des **identifiants cités** dans une exigence (références vers d\'autres exigences). Groupe nommé `id` (ou la correspondance entière) et `version` optionnel : `SYS-001/2` cite la version 2 de `SYS-001`.' },
   { key: 'requirement.regexFlags', option: 'regexFlags', type: 'string', default: D.regexFlags, order: 7,
     md: 'Drapeaux appliqués à toutes les regex ci-dessus, ex. `i` (insensible à la casse) ou `u` (Unicode).' },
   { key: 'requirement.allowImplicitEnd', option: 'allowImplicitEnd', type: 'boolean', default: D.allowImplicitEnd, order: 8,
@@ -35,6 +35,8 @@ const SETTINGS = [
     md: 'Ne signaler une référence introuvable que si son préfixe existe déjà (ex. `SRS-NAV-099` si des `SRS-NAV-xxx` existent). Évite les faux positifs comme `AES-256` ou `ISO-9001`.' },
   { key: 'references.preferLatestVersion', option: 'preferLatestVersion', type: 'boolean', default: D.preferLatestVersion, order: 11.5,
     md: 'Si un identifiant est défini dans plusieurs **versions** d\'un même document (ex. `SRS_v1.docx` et `SRS_v2.docx`), les références pointent uniquement vers la plus récente (tri naturel des noms de fichier).' },
+  { key: 'references.checkReferenceVersions', option: 'checkReferenceVersions', type: 'boolean', default: D.checkReferenceVersions, order: 11.7,
+    md: 'Signaler les références qui citent une **version** d\'exigence différente de sa version courante (ex. `SYS-001/1` alors que `SYS-001` est en version 2) : lien suspect à revoir.' },
   { key: 'extraction.ignoreLinePatterns', option: 'ignoreLinePatterns', type: 'array', items: { type: 'string' }, default: D.ignoreLinePatterns, order: 12,
     md: 'Regex de lignes à ignorer dans le contenu des exigences (numéros de page, en-têtes / pieds de page répétés des PDF…).' },
   // --- Fichiers
@@ -67,6 +69,8 @@ const SETTINGS = [
   // --- Navigation / affichage
   { key: 'diagnostics.unresolvedReferences', type: 'string', enum: ['off', 'hint', 'information', 'warning', 'error'], default: 'warning', order: 50,
     md: 'Gravité des diagnostics pour les références vers des exigences introuvables.' },
+  { key: 'diagnostics.staleReferences', type: 'string', enum: ['off', 'hint', 'information', 'warning', 'error'], default: 'warning', order: 50.5,
+    md: 'Gravité des diagnostics pour les références vers une **ancienne version** d\'une exigence.' },
   { key: 'navigation.enableInAllFiles', type: 'boolean', default: true, order: 51,
     md: 'Activer survol et « Atteindre la définition » (F12) sur les identifiants d\'exigence dans **tous** les fichiers (code source, Markdown…), pour la traçabilité.' },
   { key: 'graph.showUnresolved', type: 'boolean', default: true, order: 52,

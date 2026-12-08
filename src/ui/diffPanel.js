@@ -4,7 +4,7 @@
 const vscode = require('vscode');
 const path = require('path');
 const { webviewHtml } = require('./webview');
-const { compareSpecs, unifiedDiff, renderSpec } = require('../core/diff');
+const { compareSpecs, unifiedDiff, renderSpec, VERSION_WARNING_TEXT } = require('../core/diff');
 const { coreOptions, setting } = require('../config');
 const { revealRequirement } = require('../providers');
 
@@ -87,6 +87,8 @@ class DiffPanel {
       showUnchanged: !!setting('diff.showUnchanged'),
       items: this.result.items.map(it => ({
         status: it.status, id: it.id, oldId: it.oldId, title: it.title, oldTitle: it.oldTitle, moved: !!it.moved, parts: it.parts, rows: it.rows,
+        version: it.version ?? it.b?.version, oldVersion: it.oldVersion ?? it.a?.version,
+        versionWarning: it.versionWarning, versionWarningText: it.versionWarning ? VERSION_WARNING_TEXT[it.versionWarning] : undefined,
         hasA: !!it.a, hasB: !!it.b, idA: it.a?.id, idB: it.b?.id
       }))
     };
@@ -138,11 +140,11 @@ class DiffPanel {
         if (!target) return;
         const q = (/** @type {any} */ s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
         const label = { added: 'Ajoutée', removed: 'Supprimée', modified: 'Modifiée', renamed: 'Renommée', unchanged: 'Inchangée' };
-        const lines = [['Identifiant', 'Ancien identifiant', 'Statut', 'Déplacée', 'Éléments modifiés', 'Titre', 'Ancien titre', 'Lignes supprimées', 'Lignes ajoutées'].map(q).join(';')];
+        const lines = [['Identifiant', 'Ancien identifiant', 'Statut', 'Ancienne version', 'Nouvelle version', 'Alerte version', 'Déplacée', 'Éléments modifiés', 'Titre', 'Ancien titre', 'Lignes supprimées', 'Lignes ajoutées'].map(q).join(';')];
         for (const it of this.result.items) {
           const del = it.rows.filter(r => r.type === 'del').map(r => r.text).join('\n');
           const add = it.rows.filter(r => r.type === 'add').map(r => r.text).join('\n');
-          lines.push([it.id, it.oldId, label[it.status], it.moved ? 'oui' : '', it.parts.join(', '), it.title, it.oldTitle ?? '', del, add].map(q).join(';'));
+          lines.push([it.id, it.oldId, label[it.status], it.a?.version ?? '', it.b?.version ?? '', it.versionWarning ? VERSION_WARNING_TEXT[it.versionWarning] : '', it.moved ? 'oui' : '', it.parts.join(', '), it.title, it.oldTitle ?? '', del, add].map(q).join(';'));
         }
         await vscode.workspace.fs.writeFile(target, Buffer.from('﻿' + lines.join('\r\n'), 'utf8'));
         const open = await vscode.window.showInformationMessage(`Rapport exporté : ${target.fsPath}`, 'Ouvrir');

@@ -4,6 +4,7 @@
 const vscode = require('vscode');
 const { compileOptions } = require('./core/parser');
 const { setting } = require('./config');
+const { sameVersion } = require('./core/model');
 
 /**
  * @typedef {import('./core/model').Spec} Spec
@@ -38,7 +39,8 @@ function esc(/** @type {string} */ s) {
 
 /** Libellé court d'une exigence pour les listes. */
 function reqLabel(/** @type {Requirement} */ r) {
-  return r.title ? `${r.id} — ${r.title}` : r.id;
+  const id = r.version ? `${r.id}/${r.version}` : r.id;
+  return r.title ? `${id} — ${r.title}` : id;
 }
 
 // ---------------------------------------------------------------------------
@@ -181,7 +183,12 @@ function registerProviders(context, index) {
       defs.forEach((r, k) => {
         const spec = index.model.specs.get(/** @type {string} */ (r.specKey));
         if (k) md.appendMarkdown('\n\n---\n\n');
-        md.appendMarkdown(`**${esc(r.id)}** — ${esc(r.title || '')}  \n$(file) *${esc(spec?.name || '')}*\n\n`);
+        md.appendMarkdown(`**${esc(r.id)}**${r.version ? ` · version **${esc(r.version)}**` : ''} — ${esc(r.title || '')}  \n$(file) *${esc(spec?.name || '')}*\n\n`);
+        // Si l'identifiant survolé cite une version précise, la comparer à la version courante
+        const citedVer = /^\/([0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)/.exec(doc.lineAt(pos.line).text.slice(hit.range.end.character, hit.range.end.character + 24));
+        if (citedVer && r.version && !sameVersion(citedVer[1], r.version)) {
+          md.appendMarkdown(`$(warning) Version citée : **${esc(citedVer[1])}**, version courante : **${esc(r.version)}**\n\n`);
+        }
         const text = r.text.length > 900 ? r.text.slice(0, 900) + '…' : r.text;
         if (text) md.appendMarkdown(text.split('\n').map(esc).join('  \n') + '\n\n');
         if (r.attributes.length) {
@@ -243,7 +250,7 @@ function registerProviders(context, index) {
       if (!spec) return [];
       return spec.requirements.map(r => {
         const end = Math.min(r.endLine, doc.lineCount - 1);
-        const sym = new vscode.DocumentSymbol(r.id, r.title, vscode.SymbolKind.Key,
+        const sym = new vscode.DocumentSymbol(r.version ? `${r.id}/${r.version}` : r.id, r.title, vscode.SymbolKind.Key,
           new vscode.Range(r.headerLine, 0, end, doc.lineAt(end).text.length), doc.lineAt(r.headerLine).range);
         sym.children = r.attributes.map(a => new vscode.DocumentSymbol(a.key, a.value, vscode.SymbolKind.Property, doc.lineAt(a.line).range, doc.lineAt(a.line).range));
         return sym;
@@ -259,7 +266,7 @@ function registerProviders(context, index) {
       for (const s of index.model.specs.values()) {
         for (const r of s.requirements) {
           if (q && !r.id.toLowerCase().includes(q) && !r.title.toLowerCase().includes(q)) continue;
-          out.push(new vscode.SymbolInformation(`${r.id} ${r.title}`, vscode.SymbolKind.Key, s.name, new vscode.Location(viewUri(s), headerRange(r))));
+          out.push(new vscode.SymbolInformation(`${r.id}${r.version ? '/' + r.version : ''} ${r.title}`, vscode.SymbolKind.Key, s.name, new vscode.Location(viewUri(s), headerRange(r))));
           if (out.length >= 1000) return out;
         }
       }
@@ -281,8 +288,10 @@ function registerProviders(context, index) {
         const outs = index.model.outgoing.get(/** @type {string} */ (r.uid)) || [];
         const ins = new Set((index.model.incoming.get(/** @type {string} */ (r.uid)) || []).map(x => x.uid));
         const broken = outs.filter(o => !o.targets.length).length;
+        const stale = index.model.staleCount(/** @type {string} */ (r.uid));
+        const problems = [broken ? `${broken} introuvable(s)` : '', stale ? `${stale} vers une ancienne version` : ''].filter(Boolean).join(', ');
         lenses.push(new vscode.CodeLens(range, {
-          title: `$(arrow-right) ${outs.length} référence(s)${broken ? ` dont ${broken} introuvable(s)` : ''}`,
+          title: `$(arrow-right) ${outs.length} référence(s)${problems ? ` dont ${problems}` : ''}`,
           command: 'specNav.showReferences', arguments: [r.uid, 'out']
         }));
         lenses.push(new vscode.CodeLens(range, {
@@ -347,12 +356,14 @@ function registerProviders(context, index) {
   const refreshDiagnostics = () => {
     diagnostics.clear();
     const unresolvedSev = /** @type {string} */ (setting('diagnostics.unresolvedReferences'));
+    const staleSev = /** @type {string} */ (setting('diagnostics.staleReferences'));
     for (const spec of index.model.specs.values()) {
       if (spec.error) continue;
       /** @type {vscode.Diagnostic[]} */ const list = [];
       for (const is of [...spec.issues, ...index.model.globalIssues(spec.key)]) {
         let sev = SEV[is.severity];
         if (is.code === 'unresolved') { if (unresolvedSev === 'off') continue; sev = SEV[unresolvedSev] ?? sev; }
+        if (is.code === 'stale-reference') { if (staleSev === 'off') continue; sev = SEV[staleSev] ?? sev; }
         const text = spec.lines[is.line] ?? '';
         const anyIs = /** @type {any} */ (is);
         const range = anyIs.col !== undefined ? new vscode.Range(is.line, anyIs.col, is.line, anyIs.col + anyIs.len) : new vscode.Range(is.line, 0, is.line, text.length);

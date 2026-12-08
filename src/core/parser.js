@@ -5,9 +5,9 @@ const { DEFAULT_OPTIONS } = require('./defaults');
 
 /**
  * @typedef {{ key: string, value: string, line: number }} Attribute
- * @typedef {{ id: string, line: number, col: number, len: number, known?: boolean }} RefOccurrence
+ * @typedef {{ id: string, version?: string, line: number, col: number, len: number, known?: boolean }} RefOccurrence
  * @typedef {{
- *   id: string, title: string,
+ *   id: string, version: string, title: string,
  *   textLines: string[], text: string,
  *   attributes: Attribute[],
  *   headerLine: number, endLine: number, closed: boolean,
@@ -65,7 +65,7 @@ function parseRequirements(text, options, compiled) {
   const requirements = [];
   /** @type {Issue[]} */
   const issues = [];
-  /** @type {{ id: string, title: string, headerLine: number, body: number[] } | null} */
+  /** @type {{ id: string, version: string, title: string, headerLine: number, body: number[] } | null} */
   let cur = null;
 
   const close = (/** @type {number} */ endLine, /** @type {boolean} */ explicit) => {
@@ -100,7 +100,9 @@ function parseRequirements(text, options, compiled) {
             continue;
           }
         }
-        cur = { id, title: (group(m, 'title', 2) || '').trim(), headerLine: i, body: [] };
+        const version = ((m.groups && m.groups.version) || '').trim();
+        const title = (m.groups && 'title' in m.groups ? m.groups.title || '' : (m.groups ? '' : m[2] || '')).trim();
+        cur = { id, version, title: stripParens(title), headerLine: i, body: [] };
         continue;
       }
     }
@@ -125,7 +127,7 @@ function parseRequirements(text, options, compiled) {
 }
 
 /**
- * @param {{ id: string, title: string, headerLine: number, body: number[] }} cur
+ * @param {{ id: string, version: string, title: string, headerLine: number, body: number[] }} cur
  * @param {number} endLine @param {boolean} closed @param {string[]} lines
  * @param {ReturnType<typeof compileOptions>} rx
  * @returns {Requirement}
@@ -134,7 +136,7 @@ function finalize(cur, endLine, closed, lines, rx) {
   let body = cur.body.filter(n => lines[n].trim() !== '');
   let title = cur.title;
   if (!title && rx.o.titleOnNextLine && body.length) {
-    title = lines[body[0]].trim();
+    title = stripParens(lines[body[0]].trim());
     body = body.slice(1);
   }
 
@@ -180,7 +182,8 @@ function finalize(cur, endLine, closed, lines, rx) {
         const id = group(m, 'id', 1) || m[0];
         if (id === cur.id) continue;
         const col = m.index + Math.max(0, m[0].indexOf(id));
-        occurrences.push({ id, line: n, col, len: id.length });
+        const version = m.groups && m.groups.version ? m.groups.version : undefined;
+        occurrences.push(version ? { id, version, line: n, col, len: id.length } : { id, line: n, col, len: id.length });
       }
       // Identifiant coupé par un retour à la ligne (fréquent dans les PDF) : « SYS- » + « 002 »
       const next = scan[k + 1];
@@ -204,6 +207,7 @@ function finalize(cur, endLine, closed, lines, rx) {
 
   return {
     id: cur.id,
+    version: cur.version,
     title,
     textLines,
     text: textLines.map(l => l.trim()).join('\n'),
@@ -216,9 +220,19 @@ function finalize(cur, endLine, closed, lines, rx) {
   };
 }
 
+/** « (Titre) » → « Titre » (seulement si les parenthèses entourent tout le titre). */
+function stripParens(/** @type {string} */ t) {
+  const m = /^\((.*)\)$/.exec(t.trim());
+  if (!m) return t;
+  // « (a) et (b) » : les parenthèses ne forment pas une seule paire englobante
+  let depth = 0;
+  for (const c of m[1]) { if (c === '(') depth++; else if (c === ')' && --depth < 0) return t; }
+  return depth === 0 ? m[1].trim() : t;
+}
+
 /** Échappe une chaîne pour l'insérer dans une regex. */
 function escapeRegExp(/** @type {string} */ s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-module.exports = { parseRequirements, compileOptions, escapeRegExp };
+module.exports = { parseRequirements, compileOptions, escapeRegExp, stripParens };

@@ -11,7 +11,8 @@ const { parseRequirements, compileOptions, escapeRegExp } = require('./parser');
  *   lines: string[], requirements: Requirement[], issues: Issue[],
  *   byId: Map<string, Requirement>, error?: string, external?: boolean
  * }} Spec
- * @typedef {{ id: string, targets: Requirement[] }} OutRef
+ * @typedef {{ id: string, targets: Requirement[], cited: string[], stale: boolean }} OutRef
+ *   cited : versions citées (« SYS-001/2 ») ; stale : une version citée diffère de la version courante d'une cible
  */
 
 /**
@@ -94,12 +95,13 @@ class SpecModel {
             known.lastIndex = 0;
             let m;
             while ((m = known.exec(line))) {
-              if (m[0] === r.id) continue;
+              const kid = /** @type {any} */ (m.groups).id, kver = /** @type {any} */ (m.groups).version;
+              if (kid === r.id) continue;
               if (n === r.headerLine && m.index < line.indexOf(r.id) + r.id.length) continue;
               if (have.has(`${n}:${m.index}`)) continue;
               // Évite de doubler une occurrence plus longue déjà trouvée par referencePattern
               if (r.occurrences.some(o => o.line === n && m && o.col <= m.index && o.col + o.len >= m.index + m[0].length)) continue;
-              r.occurrences.push({ id: m[0], line: n, col: m.index, len: m[0].length, known: true });
+              r.occurrences.push(kver ? { id: kid, version: kver, line: n, col: m.index, len: kid.length, known: true } : { id: kid, line: n, col: m.index, len: kid.length, known: true });
             }
           }
           r.occurrences.sort((a, b) => a.line - b.line || a.col - b.col);
@@ -124,7 +126,10 @@ class SpecModel {
           const local = targets.filter(t => t.specKey === r.specKey);
           if (local.length) targets = local.slice(0, 1);
           else if (targets.length > 1 && this.options.preferLatestVersion !== false) targets = this.latestVersions(targets);
-          outs.push({ id, targets });
+          const cited = [...new Set(r.occurrences.filter(o => o.id === id && o.version).map(o => /** @type {string} */ (o.version)))];
+          const stale = this.options.checkReferenceVersions !== false && cited.length > 0 &&
+            targets.some(t => !!t.version && cited.some(v => !sameVersion(v, t.version)));
+          outs.push({ id, targets, cited, stale });
           if (!targets.length) {
             if (!this.unresolved.has(id)) this.unresolved.set(id, []);
             /** @type {Requirement[]} */ (this.unresolved.get(id)).push(r);
@@ -152,9 +157,24 @@ class SpecModel {
     return [...best.values()];
   }
 
+  /**
+   * Versions de `target` citées par l'exigence `citingUid` qui diffèrent de sa version courante (vide = à jour).
+   * @param {string} citingUid @param {Requirement} target @returns {string[]}
+   */
+  staleCitations(citingUid, target) {
+    if (this.options.checkReferenceVersions === false || !target.version) return [];
+    const o = (this.outgoing.get(citingUid) || []).find(x => x.id === target.id);
+    return o ? o.cited.filter(v => !sameVersion(v, /** @type {string} */ (target.version))) : [];
+  }
+
+  /** Nombre de références de l'exigence vers une version qui n'est plus la version courante. */
+  staleCount(/** @type {string} */ uid) {
+    return (this.outgoing.get(uid) || []).filter(o => o.stale).length;
+  }
+
   knownIdRegex() {
     const ids = [...this.byId.keys()].sort((a, b) => b.length - a.length).map(escapeRegExp);
-    return new RegExp(`(?<![\\w.\\-])(?:${ids.join('|')})(?![\\w\\-]|\\.\\w)`, 'g');
+    return new RegExp(`(?<![\\w.\\-])(?<id>${ids.join('|')})(?:/(?<version>[0-9A-Za-z]+(?:\\.[0-9A-Za-z]+)*))?(?![\\w\\-]|\\.\\w)`, 'g');
   }
 
   /** @returns {Requirement[]} */
@@ -182,6 +202,20 @@ class SpecModel {
       for (const occ of r.occurrences) {
         if (unresolved.has(occ.id)) {
           out.push({ line: occ.line, col: occ.col, len: occ.len, severity: 'warning', code: 'unresolved', message: `Référence ${occ.id} introuvable dans les spécifications indexées.` });
+          continue;
+        }
+        if (!occ.version || this.options.checkReferenceVersions === false) continue;
+        const o = outs.find(x => x.id === occ.id);
+        for (const t of o ? o.targets : []) {
+          if (!t.version || sameVersion(occ.version, t.version)) continue;
+          const where = t.specKey !== specKey ? ` (${this.specs.get(/** @type {string} */ (t.specKey))?.name})` : '';
+          const future = compareVersionStrings(occ.version, t.version) > 0;
+          out.push({
+            line: occ.line, col: occ.col, len: occ.len + 1 + occ.version.length, severity: 'warning', code: 'stale-reference',
+            message: future
+              ? `Référence ${occ.id}/${occ.version} : cette version n'existe pas encore, la version courante est ${t.version}${where}.`
+              : `Référence ${occ.id}/${occ.version} obsolète : l'exigence est passée en version ${t.version}${where}. Vérifier l'impact puis mettre à jour la référence.`
+          });
         }
       }
     }
@@ -200,7 +234,7 @@ class SpecModel {
       for (const r of s.requirements) {
         nodeIndex.set(r.uid, nodes.length);
         nodes.push({
-          u: r.uid, id: r.id, t: r.title, s: specIndex.get(s.key),
+          u: r.uid, id: r.id, v: r.version, t: r.title, s: specIndex.get(s.key),
           x: r.text.length > 700 ? r.text.slice(0, 700) + '…' : r.text,
           a: r.attributes.map(a => [a.key, a.value])
         });
@@ -212,7 +246,10 @@ class SpecModel {
         const from = nodeIndex.get(r.uid);
         for (const o of this.outgoing.get(/** @type {string} */ (r.uid)) || []) {
           if (o.targets.length) {
-            for (const t of o.targets) edges.push([from, nodeIndex.get(t.uid)]);
+            for (const t of o.targets) {
+              const stale = o.stale && !!t.version && o.cited.some(v => !sameVersion(v, t.version));
+              edges.push(stale ? [from, nodeIndex.get(t.uid), 1] : [from, nodeIndex.get(t.uid)]);
+            }
           } else {
             const k = 'unresolved#' + o.id;
             if (!nodeIndex.has(k)) {
@@ -248,4 +285,15 @@ function compareVersions(/** @type {string} */ a, /** @type {string} */ b) {
   return n(a).localeCompare(n(b), undefined, { numeric: true, sensitivity: 'base' });
 }
 
-module.exports = { SpecModel, idPrefix, specFamily, compareVersions };
+/** Compare deux numéros de version d'exigence (« 2 » < « 10 », « 1.2 » < « 1.10 », « A » < « B »). */
+function compareVersionStrings(/** @type {string} */ a, /** @type {string} */ b) {
+  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+}
+
+/** Versions égales, en ignorant un éventuel préfixe « v » et la casse (« V2 » = « 2 »). */
+function sameVersion(/** @type {string} */ a, /** @type {string} */ b) {
+  const n = (/** @type {string} */ v) => String(v).trim().replace(/^v(?=\d)/i, '').toLowerCase();
+  return n(a) === n(b);
+}
+
+module.exports = { SpecModel, idPrefix, specFamily, compareVersions, compareVersionStrings, sameVersion };

@@ -88,3 +88,10 @@ table.diff.split td.code { width: calc(50% - 42px); border-right: 1px solid var(
 table.diff tr.add mark, table.diff td.add mark { background: var(--vscode-diffEditor-insertedTextBackground, rgba(155,185,85,.45)); color: inherit; border-radius: 2px; }
 table.diff tr.del mark, table.diff td.del mark { background: var(--vscode-diffEditor-removedTextBackground, rgba(255,0,0,.4)); color: inherit; border-radius: 2px; }
 .warn { font-size: 12px; }
+
+.ver { font-family: var(--vscode-editor-font-family, monospace); font-size: 12px; white-space: nowrap; color: var(--vscode-descriptionForeground, #999); }
+.ver b { color: var(--vscode-foreground, inherit); }
+.old-ver { text-decoration: line-through; }
+.chip.vwarn { border: 1px solid var(--vscode-editorWarning-foreground, #cca700); color: var(--vscode-editorWarning-foreground, #cca700); padding: 0 6px; font-size: 11px; }
+.chip.vwarn.info { border-color: var(--vscode-descriptionForeground, #999); color: var(--vscode-descriptionForeground, #999); }
+button.chip.vwarn { font-size: 12px; padding: 1px 8px; }

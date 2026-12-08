@@ -7,6 +7,7 @@
   let D = null;
   let filters = null;              // statuts affichés
   let showMoved = saved.showMoved ?? true;
+  let onlyVersionWarnings = false;
   let layout = saved.layout || 'unified';
   let query = '';
   const collapsed = new Set();
@@ -28,7 +29,8 @@
   }
   function persist() { vscode.setState({ filters: [...filters], showMoved, layout }); }
 
-  const visible = it => (filters.has(it.status) || (showMoved && it.moved)) &&
+  const isVersionAlert = it => !!it.versionWarning && it.versionWarning !== 'bumped-unchanged';
+  const visible = it => (!onlyVersionWarnings || isVersionAlert(it)) && (filters.has(it.status) || (showMoved && it.moved) || (onlyVersionWarnings && isVersionAlert(it))) &&
     (!query || (it.id + ' ' + (it.oldId || '') + ' ' + it.title + ' ' + it.rows.map(r => r.text).join(' ')).toLowerCase().includes(query));
 
   function lineHtml(r) {
@@ -66,6 +68,13 @@
   function itemHtml(it, i) {
     const adds = it.rows.filter(r => r.type === 'add').length, dels = it.rows.filter(r => r.type === 'del').length;
     const idHtml = it.status === 'renamed' ? `<span class="old-id">${esc(it.oldId)}</span> → <b>${esc(it.id)}</b>` : `<b>${esc(it.id)}</b>`;
+    const vChanged = (it.oldVersion || '') !== (it.version || '') && it.status !== 'added' && it.status !== 'removed';
+    const shownVersion = it.status === 'removed' ? it.oldVersion : it.version;
+    const versionHtml = vChanged
+      ? `<span class="ver"><span class="old-ver">${it.oldVersion ? 'v' + esc(it.oldVersion) : 'sans version'}</span> → <b>${it.version ? 'v' + esc(it.version) : 'sans version'}</b></span>`
+      : shownVersion ? `<span class="ver">v${esc(shownVersion)}</span>` : '';
+    const vwarn = it.versionWarning
+      ? `<span class="chip vwarn ${it.versionWarning === 'bumped-unchanged' ? 'info' : ''}" title="Cohérence entre le contenu et le numéro de version">⚠ ${esc(it.versionWarningText)}</span>` : '';
     const title = it.oldTitle !== undefined && it.oldTitle !== null && it.status === 'modified'
       ? `<span class="old-title">${esc(it.oldTitle)}</span> → ${esc(it.title)}` : esc(it.title);
     const parts = it.parts.map(p => `<span class="chip part">${esc(p)}</span>`).join('');
@@ -80,8 +89,9 @@
         <span class="twisty">▾</span>
         <span class="badge ${it.status}" title="${LABEL[it.status]}">${LETTER[it.status]}</span>
         <span class="rid">${idHtml}</span>
+        ${versionHtml}
         <span class="rtitle">${title}</span>
-        ${parts}${moved}
+        ${parts}${moved}${vwarn}
         <span class="spacer"></span>
         ${adds || dels ? `<span class="counts"><span class="plus">+${adds}</span> <span class="minus">−${dels}</span></span>` : ''}
         <span class="links">${links}</span>
@@ -110,6 +120,7 @@
         <div class="row">
           ${ORDER.map(chip).join('')}
           <button class="chip filter moved${showMoved ? ' on' : ''}" data-filter="moved">↕ ${s.moved} déplacée(s)</button>
+          ${s.versionWarnings ? `<button class="chip filter vwarn${onlyVersionWarnings ? ' on' : ''}" data-filter="vwarn" title="N'afficher que les exigences dont le numéro de version est incohérent avec les changements">⚠ ${s.versionWarnings} incohérence(s) de version</button>` : ''}
         </div>
         <div class="row">
           <input type="search" id="q" placeholder="Filtrer (identifiant, texte)…" value="${esc(query)}">
@@ -127,7 +138,7 @@
       <div class="body">
         <nav class="toc">
           <div class="toc-title">${changed.length} changement(s)</div>
-          ${shown.map(([it, i]) => `<a href="#item-${i}" class="toc-item ${it.status}"><span class="badge ${it.status}">${LETTER[it.status]}</span>${esc(it.id)}${it.moved ? ' <span class="muted">↕</span>' : ''}</a>`).join('')}
+          ${shown.map(([it, i]) => `<a href="#item-${i}" class="toc-item ${it.status}"><span class="badge ${it.status}">${LETTER[it.status]}</span>${esc(it.id)}${it.moved ? ' <span class="muted">↕</span>' : ''}${isVersionAlert(it) ? ' <span class="warn">⚠</span>' : ''}</a>`).join('')}
         </nav>
         <div id="list">
           ${shown.length ? shown.map(([it, i]) => itemHtml(it, i)).join('') : `<div class="empty-state">${changed.length ? 'Aucune exigence ne correspond aux filtres.' : '✔ Aucune différence entre les deux versions.'}</div>`}
@@ -141,6 +152,7 @@
     app.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => {
       const f = b.getAttribute('data-filter');
       if (f === 'moved') showMoved = !showMoved;
+      else if (f === 'vwarn') onlyVersionWarnings = !onlyVersionWarnings;
       else if (filters.has(f)) filters.delete(f); else filters.add(f);
       persist(); render();
     }));

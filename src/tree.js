@@ -106,13 +106,13 @@ class SpecTreeProvider {
       case 'req': {
         const r = /** @type {Requirement} */ (m.byUid.get(node.uid));
         const hasChildren = r.attributes.length || (m.outgoing.get(node.uid) || []).length || (m.incoming.get(node.uid) || []).length;
-        const item = new vscode.TreeItem(r.id, hasChildren ? Collapsed : None);
+        const item = new vscode.TreeItem(r.version ? `${r.id}/${r.version}` : r.id, hasChildren ? Collapsed : None);
         item.id = 'req:' + node.uid;
         item.description = r.title;
-        const broken = (m.outgoing.get(node.uid) || []).some(o => !o.targets.length);
+        const broken = (m.outgoing.get(node.uid) || []).some(o => !o.targets.length) || m.staleCount(node.uid) > 0;
         item.iconPath = new vscode.ThemeIcon(broken ? 'warning' : 'symbol-key', broken ? new vscode.ThemeColor('list.warningForeground') : undefined);
         const md = new vscode.MarkdownString();
-        md.appendMarkdown(`**${r.id}** — ${r.title}\n\n`);
+        md.appendMarkdown(`**${r.id}**${r.version ? ` · version ${r.version}` : ''} — ${r.title}\n\n`);
         md.appendText(r.text.length > 600 ? r.text.slice(0, 600) + '…' : r.text);
         if (r.attributes.length) md.appendMarkdown('\n\n' + r.attributes.map(a => `- *${a.key}* : ${a.value}`).join('\n'));
         item.tooltip = md;
@@ -141,12 +141,18 @@ class SpecTreeProvider {
       }
       case 'ref': {
         const t = node.target ? m.byUid.get(node.target) : undefined;
-        const item = new vscode.TreeItem(t ? t.id : node.id, None);
+        const item = new vscode.TreeItem(t ? (t.version ? `${t.id}/${t.version}` : t.id) : node.id, None);
         if (t) {
           const spec = m.specs.get(/** @type {string} */ (t.specKey));
           const from = m.byUid.get(node.from);
-          item.description = `${t.title}${spec && spec.key !== from?.specKey ? ` · ${path.basename(spec.path)}` : ''}`;
-          item.iconPath = new vscode.ThemeIcon(node.dir === 'out' ? 'arrow-small-right' : 'arrow-small-left');
+          // Référence vers une ancienne version : out = cette exigence cite t ; in = t cite cette exigence
+          const cited = /** @type {import('./core/model').Requirement | undefined} */ (node.dir === 'out' ? t : from);
+          const citing = node.dir === 'out' ? node.from : /** @type {string} */ (t.uid);
+          const stale = cited ? m.staleCitations(citing, cited) : [];
+          item.description = `${stale.length ? `⚠ cite v${stale.join(', v')} · ` : ''}${t.title}${spec && spec.key !== from?.specKey ? ` · ${path.basename(spec.path)}` : ''}`;
+          if (stale.length) item.tooltip = `Référence vers ${cited?.id} version ${stale.join(', ')} ; version courante : ${cited?.version}`;
+          item.iconPath = stale.length ? new vscode.ThemeIcon('warning', new vscode.ThemeColor('list.warningForeground'))
+            : new vscode.ThemeIcon(node.dir === 'out' ? 'arrow-small-right' : 'arrow-small-left');
           item.command = { command: 'specNav.revealRequirement', title: 'Afficher', arguments: [t.uid] };
           item.contextValue = 'req-ref';
         } else {

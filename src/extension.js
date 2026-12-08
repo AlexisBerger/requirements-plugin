@@ -249,7 +249,7 @@ function activate(context) {
     const items = [];
     for (const s of index.model.specs.values()) {
       for (const r of s.requirements) {
-        items.push({ label: r.id, description: r.title, detail: `${s.name} — ${r.text.replace(/\s+/g, ' ').slice(0, 160)}`, req: r });
+        items.push({ label: r.version ? `${r.id}/${r.version}` : r.id, description: r.title, detail: `${s.name} — ${r.text.replace(/\s+/g, ' ').slice(0, 160)}`, req: r });
       }
     }
     if (!items.length) { vscode.window.showInformationMessage('Aucune exigence indexée.'); return; }

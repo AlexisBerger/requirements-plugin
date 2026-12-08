@@ -15,7 +15,7 @@ Aucune dépendance à installer : la lecture des .docx est intégrée et PDF.js 
 ## Installation
 
 - **Depuis le fichier `.vsix`** : vue Extensions → menu `…` → *Installer depuis le VSIX…*, ou
-  `code --install-extension spec-navigator-1.0.1.vsix`
+  `code --install-extension spec-navigator-1.1.0.vsix`
 - **En développement** : ouvrir ce dossier dans VS Code puis `F5` (lance une fenêtre avec le dossier `examples/`).
 
 VS Code ≥ 1.85. Pour les PDF, PDF.js est utilisé ; si l'hôte d'extensions est trop ancien pour lui, l'extension se rabat sur `pdftotext` (poppler-utils) s'il est installé.
@@ -23,14 +23,27 @@ VS Code ≥ 1.85. Pour les PDF, PDF.js est utilisé ; si l'hôte d'extensions es
 ## Format des exigences (par défaut)
 
 ```
-[SRS-NAV-001] Algorithme de routage          ← en-tête : [Identifiant] Titre
+[SRS-NAV-001/2] (Algorithme de routage)      ← en-tête : [<id>/<version>] (<titre>)
 Le logiciel doit calculer l'itinéraire…      ← texte (une ou plusieurs lignes)
 Il respecte SYS-001.                         ← un identifiant cité = une référence
 Priorité : Haute                             ← attributs « clé : valeur »
 Statut : Validé
-Parent : SYS-001                             ← (les références dans les attributs comptent aussi)
+Parent : SYS-001/1                           ← référence vers la version 1 de SYS-001
 [ReqEnd]                                     ← fin
 ```
+
+L'ancien format `[SRS-NAV-001] Titre` (sans version ni parenthèses) reste reconnu.
+
+### Versions des exigences
+- La version (`/2`, `/1.3`, `/B`…) est affichée partout : arbre, survol, plan, graphe, rapport de comparaison.
+- **Références versionnées** : `SYS-001/1` cite la version 1. Si `SYS-001` est passée en version 2, la référence est **obsolète** : diagnostic dans *Problèmes*, CodeLens « N vers une ancienne version », ⚠ dans l'arbre et lien orange en tirets dans le graphe. Une référence sans version (`SYS-001`) suit toujours la version courante.
+- **Comparaison** : un changement de version est un changement à part entière (catégorie *version*), et le rapport signale les incohérences :
+  - contenu modifié **sans changement de version** ;
+  - version qui **diminue** ;
+  - version modifiée sans changement de contenu (information).
+
+  Le filtre « ⚠ incohérence(s) de version » n'affiche qu'elles ; l'export CSV contient l'ancienne et la nouvelle version.
+- Désactivable avec `specNav.references.checkReferenceVersions` ; gravité réglable avec `specNav.diagnostics.staleReferences`.
 
 Les attributs sont reconnus :
 - en fin d'exigence, sous la forme `clé : valeur`, `clé = valeur`, `clé<tab>valeur` ;
@@ -45,11 +58,11 @@ Tous les paramètres sont sous `specNav.*` (commande **Spec : Paramètres de Spe
 
 | Paramètre | Rôle | Groupes |
 |---|---|---|
-| `specNav.requirement.startPattern` | ligne d'en-tête | `id` (obligatoire), `title` |
+| `specNav.requirement.startPattern` | ligne d'en-tête | `id` (obligatoire), `version`, `title` |
 | `specNav.requirement.endPattern` | ligne de fin | — |
 | `specNav.requirement.attributePattern` | ligne d'attribut | `key`, `value` |
 | `specNav.requirement.attributesStartPattern` | marqueur optionnel avant les attributs | — |
-| `specNav.requirement.referencePattern` | identifiants cités (références) | `id` |
+| `specNav.requirement.referencePattern` | identifiants cités (références) | `id`, `version` |
 | `specNav.requirement.regexFlags` | drapeaux communs (`i`, `u`…) | — |
 | `specNav.extraction.ignoreLinePatterns` | lignes ignorées (pieds de page PDF…) | — |
 
@@ -122,7 +135,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 20 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
+- `npm test` : 23 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

@@ -9,6 +9,7 @@
   const saved = vscode.getState() || {};
   let DATA = { specs: [], nodes: [], edges: [] };
   let OUT = [], IN = [];                 // adjacence (indices de nœuds)
+  let STALE = new Set();                 // liens « a>b » citant une ancienne version de b
   const pos = new Map();                 // clé → {x, y} conservée entre les reconstructions
   let hidden = new Set(saved.hidden || []);  // clés des documents masqués
   let mode = saved.mode || 'req';
@@ -70,7 +71,8 @@
       indexing = msg.indexing;
       if (saved.showUnresolved === undefined && msg.showUnresolved !== undefined) ui.showUnresolved.checked = msg.showUnresolved;
       OUT = DATA.nodes.map(() => []); IN = DATA.nodes.map(() => []);
-      for (const [a, b] of DATA.edges) { OUT[a].push(b); IN[b].push(a); }
+      STALE = new Set();
+      for (const [a, b, st] of DATA.edges) { OUT[a].push(b); IN[b].push(a); if (st) STALE.add(a + '>' + b); }
       const known = new Set(DATA.specs.map(s => s.key));
       hidden = new Set([...hidden].filter(k => known.has(k)));
       if (selected && !findKey(selected)) selected = null;
@@ -146,10 +148,10 @@
       for (const i of vis) {
         const n = DATA.nodes[i];
         const deg = OUT[i].length + IN[i].length;
-        nodes.push({ key: n.u, idx: i, label: n.id, spec: n.s, r: 5 + Math.min(9, Math.sqrt(deg) * 1.7), dangling: !!n.d });
+        nodes.push({ key: n.u, idx: i, label: n.v ? n.id + '/' + n.v : n.id, spec: n.s, r: 5 + Math.min(9, Math.sqrt(deg) * 1.7), dangling: !!n.d });
       }
-      for (const [a, b] of DATA.edges) {
-        if (vis.has(a) && vis.has(b)) edges.push({ s: DATA.nodes[a].u, t: DATA.nodes[b].u, w: 1, cross: DATA.nodes[a].s !== DATA.nodes[b].s });
+      for (const [a, b, st] of DATA.edges) {
+        if (vis.has(a) && vis.has(b)) edges.push({ s: DATA.nodes[a].u, t: DATA.nodes[b].u, w: 1, cross: DATA.nodes[a].s !== DATA.nodes[b].s, stale: !!st });
       }
     }
 
@@ -317,7 +319,8 @@
         else alpha = 0.07;
       }
       if (hv && (e.s === hover || e.t === hover)) { alpha = Math.max(alpha, 0.8); width = Math.max(width, 1.8 / Math.sqrt(k)); }
-      if (q.dangling) ctx.setLineDash([4 / k, 3 / k]); else ctx.setLineDash([]);
+      if (e.stale) { color = theme.warn; alpha = Math.max(alpha, focusKey && e.s !== focusKey && e.t !== focusKey ? 0.15 : 0.85); }
+      if (q.dangling) ctx.setLineDash([4 / k, 3 / k]); else if (e.stale) ctx.setLineDash([6 / k, 3 / k]); else ctx.setLineDash([]);
       ctx.strokeStyle = color; ctx.fillStyle = color; ctx.globalAlpha = alpha; ctx.lineWidth = width;
       const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
       const ex = q.x - ux * (q.r + 2), ey = q.y - uy * (q.r + 2);
@@ -476,7 +479,7 @@
     if (mode === 'doc') html = `<b>${esc(n.label)}</b><br>${n.count} ${n.dangling ? 'référence(s) introuvable(s)' : 'exigence(s)'}`;
     else {
       const d = DATA.nodes[n.idx];
-      html = `<b>${esc(d.id)}</b> ${esc(d.t || '')}<br><span class="muted">${d.s >= 0 ? esc(DATA.specs[d.s].name) : 'référence introuvable'}</span>`;
+      html = `<b>${esc(d.id)}${d.v ? '/' + esc(d.v) : ''}</b> ${esc(d.t || '')}<br><span class="muted">${d.s >= 0 ? esc(DATA.specs[d.s].name) : 'référence introuvable'}</span>`;
     }
     ui.tooltip.innerHTML = html;
     ui.tooltip.hidden = false;
@@ -607,10 +610,11 @@
       (nDangling ? ` · ${nDangling} référence(s) introuvable(s)` : '') + (indexing ? ' · indexation…' : '');
   }
 
-  function refLink(i) {
+  function refLink(i, from, to) {
     const n = DATA.nodes[i];
+    const stale = from !== undefined && STALE.has(from + '>' + to);
     const spec = n.s >= 0 ? DATA.specs[n.s].name.split(/[\\/]/).pop() : 'introuvable';
-    return `<li><a href="#" data-uid="${esc(n.u)}" class="${n.s < 0 ? 'dangling' : ''}"><span class="swatch" style="background:${n.s < 0 ? 'transparent' : specColor(n.s)}"></span><b>${esc(n.id)}</b> ${esc(n.t || '')}</a> <span class="muted">${esc(spec)}</span></li>`;
+    return `<li><a href="#" data-uid="${esc(n.u)}" class="${n.s < 0 ? 'dangling' : ''}"><span class="swatch" style="background:${n.s < 0 ? 'transparent' : specColor(n.s)}"></span><b>${esc(n.id)}${n.v ? '/' + esc(n.v) : ''}</b> ${esc(n.t || '')}</a> <span class="muted">${esc(spec)}</span>${stale ? ' <span class="warn" title="La référence cite une version antérieure (ou différente) de l\'exigence">⚠ ancienne version citée</span>' : ''}</li>`;
   }
 
   function renderDetails() {
@@ -622,7 +626,7 @@
       const key = selected.slice(4);
       if (key === '#unresolved') {
         const list = DATA.nodes.map((n, i) => i).filter(i => DATA.nodes[i].s === -1);
-        html = `<h2>Références introuvables</h2><p class="muted">Identifiants cités qui ne correspondent à aucune exigence indexée.</p><ul class="refs">${list.map(refLink).join('')}</ul>`;
+        html = `<h2>Références introuvables</h2><p class="muted">Identifiants cités qui ne correspondent à aucune exigence indexée.</p><ul class="refs">${list.map(j => refLink(j)).join('')}</ul>`;
       } else {
         const si = DATA.specs.findIndex(s => s.key === key);
         const s = DATA.specs[si];
@@ -646,16 +650,16 @@
       const outs = [...new Set(OUT[i])], ins = [...new Set(IN[i])];
       if (n.s < 0) {
         html = `<h2 class="dangling">${esc(n.id)}</h2><p class="warn">Référence introuvable dans les spécifications indexées.</p>
-          <h3>← Cité par (${ins.length})</h3><ul class="refs">${ins.map(refLink).join('')}</ul>`;
+          <h3>← Cité par (${ins.length})</h3><ul class="refs">${ins.map(j => refLink(j)).join('')}</ul>`;
       } else {
-        html = `<h2><span class="swatch" style="background:${specColor(n.s)}"></span>${esc(n.id)}</h2>
+        html = `<h2><span class="swatch" style="background:${specColor(n.s)}"></span>${esc(n.id)}${n.v ? `<span class="version">version ${esc(n.v)}</span>` : ''}</h2>
           <div class="title">${esc(n.t || '')}</div>
           <div class="muted spec"><a href="#" data-act="openSpecOf">${esc(DATA.specs[n.s].name)}</a></div>
           <div class="actions"><button data-act="open">Ouvrir dans le document</button><button data-act="center">Centrer</button><button data-act="focus">${ui.focusMode.checked ? 'Tout afficher' : 'Voisinage'}</button></div>
           ${n.x ? `<div class="text">${esc(n.x)}</div>` : ''}
           ${n.a.length ? `<table class="attrs">${n.a.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>` : ''}
-          <h3 class="out">→ Références (${outs.length})</h3><ul class="refs">${outs.map(refLink).join('') || '<li class="muted">aucune</li>'}</ul>
-          <h3 class="in">← Citée par (${ins.length})</h3><ul class="refs">${ins.map(refLink).join('') || '<li class="muted">aucune</li>'}</ul>`;
+          <h3 class="out">→ Références (${outs.length})</h3><ul class="refs">${outs.map(j => refLink(j, i, j)).join('') || '<li class="muted">aucune</li>'}</ul>
+          <h3 class="in">← Citée par (${ins.length})</h3><ul class="refs">${ins.map(j => refLink(j, j, i)).join('') || '<li class="muted">aucune</li>'}</ul>`;
       }
     }
     let c = el.querySelector('.content');

@@ -2,6 +2,7 @@
 'use strict';
 
 const { DEFAULT_OPTIONS } = require('./defaults');
+const { compareVersionStrings, sameVersion } = require('./model');
 
 /**
  * @typedef {import('./parser').Requirement} Requirement
@@ -11,6 +12,8 @@ const { DEFAULT_OPTIONS } = require('./defaults');
  * @typedef {{
  *   status: Status, id: string, oldId?: string, title: string, oldTitle?: string,
  *   moved?: boolean, parts: string[], rows: Row[],
+ *   oldVersion?: string, version?: string,
+ *   versionWarning?: 'not-bumped'|'downgraded'|'bumped-unchanged',
  *   a?: Requirement, b?: Requirement
  * }} DiffItem
  */
@@ -88,12 +91,33 @@ function textUnits(/** @type {Requirement} */ req, o) {
   return out;
 }
 
+/**
+ * Cohérence entre l'évolution du contenu et celle du numéro de version :
+ * - not-bumped : contenu modifié, version identique ;
+ * - downgraded : la version a diminué ;
+ * - bumped-unchanged : version incrémentée sans changement de contenu (information).
+ * Rien n'est signalé si aucune des deux exigences n'a de version.
+ */
+function versionWarning(/** @type {Requirement} */ a, /** @type {Requirement} */ b, /** @type {boolean} */ contentChanged) {
+  if (!a.version && !b.version) return undefined;
+  if (a.version && b.version && compareVersionStrings(b.version, a.version) < 0 && !sameVersion(a.version, b.version)) return 'downgraded';
+  if (contentChanged && sameVersion(a.version || '', b.version || '')) return 'not-bumped';
+  if (!contentChanged && !sameVersion(a.version || '', b.version || '')) return 'bumped-unchanged';
+  return undefined;
+}
+
+const VERSION_WARNING_TEXT = {
+  'not-bumped': 'contenu modifié sans changement de version',
+  'downgraded': 'la version a diminué',
+  'bumped-unchanged': 'version modifiée sans changement de contenu'
+};
+
 /** Lignes représentant une exigence : en-tête, texte, attributs, fin. */
 function reqToLines(/** @type {Requirement} */ req, options = {}) {
   const o = { ...DEFAULT_OPTIONS, ...options };
   const ws = (/** @type {string} */ s) => o.diffIgnoreWhitespace ? s.replace(/\s+/g, ' ').trim() : s;
   return [
-    ws(`[${req.id}] ${req.title}`),
+    ws(`[${req.id}${req.version ? '/' + req.version : ''}] ${req.title}`),
     ...textUnits(req, o),
     ...req.attributes.map(a => ws(`${a.key}: ${a.value}`)),
     '[ReqEnd]'
@@ -192,8 +216,14 @@ function compareSpecs(reqsA, reqsB, options = {}) {
     if (ws(a.title) !== ws(b.title)) parts.push('titre');
     if (textUnits(a, o).map(ws).join('\n') !== textUnits(b, o).map(ws).join('\n')) parts.push('texte');
     if (attrs(a) !== attrs(b)) parts.push('attributs');
+    const contentChanged = parts.length > 0;
+    const versionChanged = !sameVersion(a.version || '', b.version || '');
+    if (versionChanged) parts.unshift('version');
     /** @type {DiffItem} */
     const item = { status: parts.length ? 'modified' : 'unchanged', id: b.id, title: b.title, oldTitle: a.title !== b.title ? a.title : undefined, parts, rows, a, b };
+    if (a.version || b.version) { item.oldVersion = a.version; item.version = b.version; }
+    const w = versionWarning(a, b, contentChanged);
+    if (w) item.versionWarning = w;
     if (moved) item.moved = true;
     items.push(item);
   };
@@ -232,12 +262,13 @@ function compareSpecs(reqsA, reqsB, options = {}) {
     addedBySig.set(k, null);
     const a = /** @type {Requirement} */ (rem.a), b = /** @type {Requirement} */ (add.b);
     const rows = diffLines(reqToLines(a, o), reqToLines(b, o), o);
+    if (a.version || b.version) Object.assign(add, { oldVersion: a.version, version: b.version });
     Object.assign(add, { status: 'renamed', oldId: a.id, a, rows, parts: ['identifiant', ...(attrs(a) !== attrs(b) ? ['attributs'] : [])] });
     items.splice(items.indexOf(rem), 1);
   }
 
-  const stats = { added: 0, removed: 0, modified: 0, renamed: 0, unchanged: 0, moved: 0 };
-  for (const it of items) { stats[it.status]++; if (it.moved) stats.moved++; }
+  const stats = { added: 0, removed: 0, modified: 0, renamed: 0, unchanged: 0, moved: 0, versionWarnings: 0 };
+  for (const it of items) { stats[it.status]++; if (it.moved) stats.moved++; if (it.versionWarning && it.versionWarning !== 'bumped-unchanged') stats.versionWarnings++; }
   return { items, stats, duplicatesA: reqsA.length - A.length, duplicatesB: reqsB.length - B.length };
 }
 
@@ -264,7 +295,8 @@ function unifiedDiff(result, nameA, nameB, reqsA, reqsB, options = {}) {
   const s = result.stats;
   const out = [
     `# Comparaison de spécifications`,
-    `# ${s.added} ajoutée(s), ${s.modified} modifiée(s), ${s.removed} supprimée(s), ${s.renamed} renommée(s), ${s.unchanged} inchangée(s)`,
+    `# ${s.added} ajoutée(s), ${s.modified} modifiée(s), ${s.removed} supprimée(s), ${s.renamed} renommée(s), ${s.unchanged} inchangée(s)` +
+      (s.versionWarnings ? `, ${s.versionWarnings} incohérence(s) de version` : ''),
     `diff --spec a/${nameA} b/${nameB}`,
     `--- a/${nameA}`,
     `+++ b/${nameB}`
@@ -286,7 +318,10 @@ function unifiedDiff(result, nameA, nameB, reqsA, reqsB, options = {}) {
       const last = ranges[ranges.length - 1];
       if (last && lo <= last[1] + 1) last[1] = Math.max(last[1], hi); else ranges.push([lo, hi]);
     });
-    const name = it.status === 'renamed' ? `${it.oldId} → ${it.id}` : it.id;
+    const vs = it.oldVersion !== undefined || it.version !== undefined
+      ? (sameVersion(it.oldVersion || '', it.version || '') ? ` v${it.version || '?'}` : ` v${it.oldVersion || '?'} → v${it.version || '?'}`) : '';
+    const name = (it.status === 'renamed' ? `${it.oldId} → ${it.id}` : it.id) + (it.status === 'added' || it.status === 'removed' ? '' : vs) +
+      (it.versionWarning ? ` ⚠ ${VERSION_WARNING_TEXT[it.versionWarning]}` : '');
     for (const [lo, hi] of ranges) {
       const slice = rows.slice(lo, hi + 1);
       const firstA = rows.slice(lo).find(r => r.a !== null)?.a ?? 1;
@@ -302,4 +337,4 @@ function unifiedDiff(result, nameA, nameB, reqsA, reqsB, options = {}) {
   return out.join('\n') + '\n';
 }
 
-module.exports = { diffSeq, reqToLines, textUnits, wordDiff, diffLines, compareSpecs, renderSpec, unifiedDiff };
+module.exports = { versionWarning, VERSION_WARNING_TEXT, diffSeq, reqToLines, textUnits, wordDiff, diffLines, compareSpecs, renderSpec, unifiedDiff };

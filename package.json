@@ -2,7 +2,7 @@
   "name": "spec-navigator",
   "displayName": "Spec Navigator — Exigences Word & PDF",
   "description": "Indexe les exigences de spécifications Word/PDF, compare deux versions (diff façon git) et navigue dans la traçabilité entre documents via un graphe.",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "publisher": "spec-navigator",
   "license": "MIT",
   "engines": {
@@ -298,8 +298,8 @@
       "properties": {
         "specNav.requirement.startPattern": {
           "type": "string",
-          "default": "^\\s*\\[(?<id>[A-Za-z][\\w.\\-]*)\\]\\s*(?<title>.*?)\\s*$",
-          "markdownDescription": "Regex de la **ligne d'en-tête** d'une exigence. Groupes nommés `id` (obligatoire) et `title` (optionnel) — à défaut, groupes 1 et 2.\n\nDéfaut : `[REQ-001] Titre`.",
+          "default": "^\\s*\\[(?<id>[A-Za-z][\\w.\\-]*?)(?:\\s*/\\s*(?<version>[^\\]\\s/]+))?\\]\\s*(?<title>.*?)\\s*$",
+          "markdownDescription": "Regex de la **ligne d'en-tête** d'une exigence. Groupes nommés `id` (obligatoire), `version` et `title` (optionnels) — sans groupes nommés : groupe 1 = id, groupe 2 = titre. Des parenthèses entourant tout le titre sont retirées.\n\nDéfaut : `[REQ-001/2] (Titre)` ; `[REQ-001] Titre` (sans version) reste reconnu.",
           "order": 1
         },
         "specNav.requirement.endPattern": {
@@ -328,8 +328,8 @@
         },
         "specNav.requirement.referencePattern": {
           "type": "string",
-          "default": "\\b(?<id>[A-Z][A-Z0-9]*(?:[-_.][A-Z0-9]+)*[-_.]\\d+)\\b",
-          "markdownDescription": "Regex des **identifiants cités** dans une exigence (références vers d'autres exigences). Groupe nommé `id` (ou la correspondance entière).",
+          "default": "\\b(?<id>[A-Z][A-Z0-9]*(?:[-_.][A-Z0-9]+)*[-_.]\\d+)(?:/(?<version>[0-9A-Za-z]+(?:\\.[0-9A-Za-z]+)*))?(?![\\w/])",
+          "markdownDescription": "Regex des **identifiants cités** dans une exigence (références vers d'autres exigences). Groupe nommé `id` (ou la correspondance entière) et `version` optionnel : `SYS-001/2` cite la version 2 de `SYS-001`.",
           "order": 6
         },
         "specNav.requirement.regexFlags": {
@@ -367,6 +367,12 @@
           "default": true,
           "markdownDescription": "Si un identifiant est défini dans plusieurs **versions** d'un même document (ex. `SRS_v1.docx` et `SRS_v2.docx`), les références pointent uniquement vers la plus récente (tri naturel des noms de fichier).",
           "order": 11.5
+        },
+        "specNav.references.checkReferenceVersions": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Signaler les références qui citent une **version** d'exigence différente de sa version courante (ex. `SYS-001/1` alors que `SYS-001` est en version 2) : lien suspect à revoir.",
+          "order": 11.7
         },
         "specNav.extraction.ignoreLinePatterns": {
           "type": "array",
@@ -469,6 +475,19 @@
           "default": "warning",
           "markdownDescription": "Gravité des diagnostics pour les références vers des exigences introuvables.",
           "order": 50,
+          "enum": [
+            "off",
+            "hint",
+            "information",
+            "warning",
+            "error"
+          ]
+        },
+        "specNav.diagnostics.staleReferences": {
+          "type": "string",
+          "default": "warning",
+          "markdownDescription": "Gravité des diagnostics pour les références vers une **ancienne version** d'une exigence.",
+          "order": 50.5,
           "enum": [
             "off",
             "hint",

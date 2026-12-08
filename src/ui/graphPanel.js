@@ -146,7 +146,7 @@ const GRAPH_BODY = `
     <div class="placeholder">
       <p><b>Cliquez</b> sur un nœud pour voir l'exigence, <b>double-cliquez</b> pour l'ouvrir dans le document.</p>
       <p>Glisser le fond : déplacer · Molette : zoom · Glisser un nœud : le repositionner.</p>
-      <p>Les flèches vont de l'exigence qui <i>cite</i> vers l'exigence <i>citée</i>. Les liens entre documents sont plus épais.</p>
+      <p>Les flèches vont de l'exigence qui <i>cite</i> vers l'exigence <i>citée</i>. Les liens entre documents sont plus épais. Un lien <span class="warn">orange en tirets</span> cite une ancienne version de l'exigence (ex. <code>SYS-001/1</code> alors qu'elle est en version 2).</p>
     </div>
   </aside>
 </div>`;
