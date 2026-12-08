@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.0
+- **Regex par fichier** : paramètre `specNav.requirement.fileOverrides` (motif glob + regex redéfinies), règles cumulables, validation avec le nom de la règle fautive, mention « regex dédiées » dans l'arbre. Survol et F12 utilisent la regex de références du fichier.
+
 ## 1.1.0
 - **Versions des exigences** : nouvel en-tête par défaut `[<id>/<version>] (<titre>)` (l'ancien `[<id>] Titre` reste reconnu ; les parenthèses autour du titre sont retirées).
 - Références versionnées (`SYS-001/2`) : détection des liens vers une ancienne version (diagnostic, CodeLens, arbre, graphe).

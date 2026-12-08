@@ -2,6 +2,7 @@
 'use strict';
 
 const { parseRequirements, compileOptions, escapeRegExp } = require('./parser');
+const { resolveFileOptions, ruleLabel, OVERRIDABLE } = require('./fileOverrides');
 
 /**
  * @typedef {import('./parser').Requirement} Requirement
@@ -9,7 +10,7 @@ const { parseRequirements, compileOptions, escapeRegExp } = require('./parser');
  * @typedef {{
  *   key: string, name: string, path: string, text: string,
  *   lines: string[], requirements: Requirement[], issues: Issue[],
- *   byId: Map<string, Requirement>, error?: string, external?: boolean
+ *   byId: Map<string, Requirement>, error?: string, external?: boolean, rules?: string[]
  * }} Spec
  * @typedef {{ id: string, targets: Requirement[], cited: string[], stale: boolean }} OutRef
  *   cited : versions citées (« SYS-001/2 ») ; stale : une version citée diffère de la version courante d'une cible
@@ -33,15 +34,54 @@ class SpecModel {
     this.incoming = new Map();
     /** @type {Map<string, Requirement[]>} id non résolu → exigences qui le citent */
     this.unresolved = new Map();
-    this.options = {};
+    /** @type {Map<string, ReturnType<typeof compileOptions>>} regex compilées par jeu d'options */
+    this.compiled = new Map();
+    /** @type {Record<string, any>} */
+    this._options = {};
+  }
+
+  /** Options globales ; les modifier vide le cache des regex compilées. */
+  get options() { return this._options; }
+  set options(o) { this._options = o || {}; this.compiled.clear(); }
+
+  /**
+   * Options de parsing d'un fichier (options globales + règles `fileOverrides` qui le concernent).
+   * @param {string} name chemin relatif à l'espace de travail (ou nom du fichier)
+   * @param {string} [fullPath] chemin absolu (pour les fichiers hors de l'espace de travail)
+   */
+  parseOptionsFor(name, fullPath) {
+    const { options, matched } = resolveFileOptions(this.options, fullPath ? [name, fullPath] : name);
+    const cacheKey = JSON.stringify(matched);
+    let rx = this.compiled.get(cacheKey);
+    if (!rx) {
+      try {
+        rx = compileOptions(options);
+      } catch (e) {
+        const rules = matched.map(k => ruleLabel(this.options.fileOverrides[k], k)).join(', ');
+        throw new Error(rules ? `${/** @type {Error} */ (e).message} (specNav.requirement.fileOverrides, ${rules})` : /** @type {Error} */ (e).message);
+      }
+      this.compiled.set(cacheKey, rx);
+    }
+    return { options, rx, matched, rules: matched.map(k => ruleLabel(this.options.fileOverrides[k], k)) };
+  }
+
+  /** Vérifie toutes les regex : globales et de chaque règle `fileOverrides` (lève une erreur explicite). */
+  static validate(/** @type {Record<string, any>} */ options) {
+    compileOptions(options);
+    (options.fileOverrides || []).forEach((rule, k) => {
+      if (!rule || typeof rule !== 'object' || !rule.files) throw new Error(`specNav.requirement.fileOverrides : la ${ruleLabel(rule, k)} doit définir « files » (motif de fichiers).`);
+      try { compileOptions({ ...options, ...pick(rule) }); } catch (e) {
+        throw new Error(`${/** @type {Error} */ (e).message} (specNav.requirement.fileOverrides, ${ruleLabel(rule, k)})`);
+      }
+    });
   }
 
   /** Analyse (ou ré-analyse) un document. */
-  setSpec(key, { name, path, text, external = false }, compiled) {
-    const rx = compiled || compileOptions(this.options);
-    const parsed = parseRequirements(text, this.options, rx);
+  setSpec(key, { name, path, text, external = false }) {
+    const { options, rx, rules } = this.parseOptionsFor(name, path);
+    const parsed = parseRequirements(text, options, rx);
     /** @type {Spec} */
-    const spec = { key, name, path, text, external, ...parsed, byId: new Map() };
+    const spec = { key, name, path, text, external, ...parsed, byId: new Map(), rules };
     const counts = new Map();
     for (const r of spec.requirements) {
       const n = (counts.get(r.id) || 0) + 1;
@@ -64,9 +104,8 @@ class SpecModel {
   /** Change les options puis ré-analyse tous les documents à partir du texte déjà extrait. */
   reparseAll(options) {
     this.options = options || {};
-    const rx = compileOptions(this.options);
     for (const s of [...this.specs.values()]) {
-      if (!s.error) this.setSpec(s.key, s, rx);
+      if (!s.error) this.setSpec(s.key, s);
     }
     this.rebuild();
   }
@@ -294,6 +333,13 @@ function compareVersionStrings(/** @type {string} */ a, /** @type {string} */ b)
 function sameVersion(/** @type {string} */ a, /** @type {string} */ b) {
   const n = (/** @type {string} */ v) => String(v).trim().replace(/^v(?=\d)/i, '').toLowerCase();
   return n(a) === n(b);
+}
+
+/** Champs d'une règle `fileOverrides` qui redéfinissent une option. */
+function pick(/** @type {any} */ rule) {
+  /** @type {Record<string, any>} */ const o = {};
+  for (const k of OVERRIDABLE) if (rule[k] !== undefined && rule[k] !== null) o[k] = rule[k];
+  return o;
 }
 
 module.exports = { SpecModel, idPrefix, specFamily, compareVersions, compareVersionStrings, sameVersion };

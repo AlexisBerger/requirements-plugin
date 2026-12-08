@@ -37,6 +37,11 @@ const DEFAULT_OPTIONS = {
   preferLatestVersion: true,
   /** Avertit quand une référence cite une version (« SYS-001/1 ») différente de la version courante de l'exigence. */
   checkReferenceVersions: true,
+  /**
+   * Regex propres à certains fichiers : [{ files: "SRS_*.docx", startPattern: "…", … }].
+   * Les règles qui correspondent au fichier s'appliquent dans l'ordre par-dessus les options globales.
+   */
+  fileOverrides: [],
   /** Lignes ignorées (en-têtes / pieds de page PDF, numéros de page…). */
   ignoreLinePatterns: [
     '^\\s*(?:Page|p\\.)\\s*\\d+(?:\\s*(?:/|sur|of|de)\\s*\\d+)?\\s*$',

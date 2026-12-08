@@ -79,6 +79,25 @@ Exemple pour un format `REQ_0012 - Titre` … `END` avec des attributs `@clé: v
 }
 ```
 
+### Regex différentes selon le fichier
+
+`specNav.requirement.fileOverrides` associe des regex à certains fichiers. Chaque règle a un motif `files` (glob) et ne redéfinit que les options voulues ; tout le reste vient des paramètres globaux. Un motif sans `/` est comparé au seul nom du fichier ; sinon au chemin relatif à l'espace de travail (ou au chemin complet pour un fichier ajouté hors de l'espace de travail). Si plusieurs règles correspondent, elles s'appliquent dans l'ordre et la dernière l'emporte.
+
+```jsonc
+"specNav.requirement.fileOverrides": [
+  {
+    "name": "Client X",
+    "files": "specs/clientX/**",
+    "startPattern": "^(?<id>REQ_\\d{4})\\s+-\\s+(?<title>.+)$",
+    "endPattern": "^END$",
+    "attributePattern": "^@(?<key>\\w+):\\s*(?<value>.+)$"
+  },
+  { "files": ["SRS_*.docx", "SRS_*.pdf"], "endPattern": "^\\s*\\[Fin\\]\\s*$" }
+]
+```
+
+Options redéfinissables : `startPattern`, `endPattern`, `attributePattern`, `attributesStartPattern`, `referencePattern`, `regexFlags`, `trailingAttributes`, `allowImplicitEnd`, `titleOnNextLine`, `ignoreLinePatterns`. Les références entre documents fonctionnent quel que soit le format de chacun. L'infobulle d'un document dans l'arbre indique les règles appliquées (mention « regex dédiées »), et une regex invalide dans une règle est signalée avec le nom de la règle.
+
 Autres options utiles :
 
 - `references.matchKnownIds` : tout identifiant d'exigence **connu** cité dans un texte est une référence, même s'il ne respecte pas `referencePattern`.
@@ -136,7 +155,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 25 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
+- `npm test` : 28 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

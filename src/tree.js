@@ -86,7 +86,9 @@ class SpecTreeProvider {
         } else {
           item.description = `${s.requirements.length} exigence(s)${warn ? ` · ${warn} ⚠` : ''}${s.external ? ' · externe' : ''}`;
           item.iconPath = new vscode.ThemeIcon(/\.pdf$/i.test(s.path) ? 'file-pdf' : 'file-text');
-          item.tooltip = new vscode.MarkdownString(`**${s.name}**\n\n${s.path}\n\n${s.requirements.length} exigence(s), ${warn} avertissement(s)`);
+          item.tooltip = new vscode.MarkdownString(`**${s.name}**\n\n${s.path}\n\n${s.requirements.length} exigence(s), ${warn} avertissement(s)\n\n` +
+            (s.rules?.length ? `Regex : ${s.rules.join(' + ')}` : 'Regex : paramètres globaux'));
+          if (s.rules?.length) item.description += ' · regex dédiées';
         }
         item.contextValue = s.external ? 'spec-external' : 'spec';
         item.command = { command: 'specNav.openSpec', title: 'Ouvrir', arguments: [vscode.Uri.parse(s.key)] };

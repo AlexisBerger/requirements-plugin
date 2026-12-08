@@ -29,6 +29,27 @@ const SETTINGS = [
     md: 'Si le marqueur de fin manque, un nouvel en-tête ferme l\'exigence en cours (un avertissement est émis). Sinon l\'en-tête est traité comme du texte.' },
   { key: 'requirement.titleOnNextLine', option: 'titleOnNextLine', type: 'boolean', default: D.titleOnNextLine, order: 9,
     md: 'Si l\'en-tête ne contient pas de titre, utiliser la première ligne non vide qui suit.' },
+  { key: 'requirement.fileOverrides', option: 'fileOverrides', type: 'array', default: D.fileOverrides, order: 9.5,
+    items: {
+      type: 'object',
+      required: ['files'],
+      properties: {
+        name: { type: 'string', description: 'Nom de la règle (affiché dans les messages).' },
+        files: { anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }], description: 'Motif(s) glob des fichiers concernés, relatifs à l\'espace de travail (ex. « specs/client/**/*.pdf »). Sans « / », comparé au seul nom du fichier (ex. « SRS_*.docx »).' },
+        startPattern: { type: 'string', description: 'Regex d\'en-tête (groupes id, version, title).' },
+        endPattern: { type: 'string', description: 'Regex de fin d\'exigence.' },
+        attributePattern: { type: 'string', description: 'Regex d\'attribut (groupes key, value).' },
+        attributesStartPattern: { type: 'string', description: 'Regex du marqueur précédant les attributs (vide = aucun).' },
+        referencePattern: { type: 'string', description: 'Regex des références (groupes id, version).' },
+        regexFlags: { type: 'string', description: 'Drapeaux des regex (ex. « i »).' },
+        trailingAttributes: { type: 'boolean' },
+        allowImplicitEnd: { type: 'boolean' },
+        titleOnNextLine: { type: 'boolean' },
+        ignoreLinePatterns: { type: 'array', items: { type: 'string' }, description: 'Remplace la liste globale des lignes ignorées.' }
+      },
+      additionalProperties: false
+    },
+    md: 'Regex **propres à certains fichiers**. Chaque règle a un motif `files` et redéfinit les options voulues ; les autres restent celles des paramètres globaux. Si plusieurs règles correspondent, elles s\'appliquent dans l\'ordre (la dernière l\'emporte).\n\n```json\n[{ "name": "Client X", "files": "specs/clientX/**", "startPattern": "^(?<id>REQ_\\\\d+)\\\\s+-\\\\s+(?<title>.+)$", "endPattern": "^END$" }]\n```' },
   { key: 'references.matchKnownIds', option: 'matchKnownIds', type: 'boolean', default: D.matchKnownIds, order: 10,
     md: 'Détecter aussi comme références tous les identifiants **connus** cités dans le texte, même s\'ils ne respectent pas `referencePattern`.' },
   { key: 'references.unresolvedRequireKnownPrefix', option: 'unresolvedRequireKnownPrefix', type: 'boolean', default: D.unresolvedRequireKnownPrefix, order: 11,

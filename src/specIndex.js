@@ -4,7 +4,7 @@
 const vscode = require('vscode');
 const path = require('path');
 const { SpecModel } = require('./core/model');
-const { parseRequirements, compileOptions } = require('./core/parser');
+const { parseRequirements } = require('./core/parser');
 const { extractText, SUPPORTED_EXT } = require('./extract');
 const { setting, coreOptions, PARSE_KEYS } = require('./config');
 
@@ -57,8 +57,8 @@ class SpecIndex {
   applyOptions(reparse) {
     const opts = coreOptions();
     try {
-      // Vérifie la validité des regex avant de les appliquer
-      parseRequirements('', opts);
+      // Vérifie la validité des regex (globales et par fichier) avant de les appliquer
+      SpecModel.validate(opts);
       if (reparse) this.model.reparseAll(opts); else this.model.options = opts;
       return true;
     } catch (e) {
@@ -167,7 +167,7 @@ class SpecIndex {
       vendorDir: this.vendorDir,
       pdfEngine: /** @type {string} */ (setting('extraction.pdfEngine')),
       ignoreHeadersFooters: !!setting('extraction.ignoreHeadersFooters'),
-      protectPatterns: this.protectPatterns(),
+      protectPatterns: this.protectPatterns(uri),
       log: (/** @type {string} */ m) => this.log.appendLine(m),
       pdftotextPath: /** @type {string} */ (setting('extraction.pdftotextPath')),
       libreOfficePath: /** @type {string} */ (setting('extraction.libreOfficePath'))
@@ -190,9 +190,10 @@ class SpecIndex {
   }
 
   /** Marqueurs d'exigence (début / fin) à ne jamais prendre pour un en-tête ou un pied de page. */
-  protectPatterns() {
+  protectPatterns(/** @type {vscode.Uri} */ uri) {
     try {
-      const rx = compileOptions(this.model.options);
+      const external = !vscode.workspace.getWorkspaceFolder(uri);
+      const { rx } = this.model.parseOptionsFor(this.displayName(uri, external), uri.fsPath);
       return [rx.start, rx.end];
     } catch { return []; }
   }
@@ -231,9 +232,12 @@ class SpecIndex {
       return indexed;
     }
     const text = await this.getText(uri);
-    const parsed = parseRequirements(text, this.model.options);
+    const external = !vscode.workspace.getWorkspaceFolder(uri);
+    const name = this.displayName(uri, external);
+    const { options, rx, rules } = this.model.parseOptionsFor(name, uri.fsPath);
+    const parsed = parseRequirements(text, options, rx);
     /** @type {Spec} */
-    const spec = { key: uri.toString(), name: path.basename(uri.fsPath), path: uri.fsPath, text, ...parsed, byId: new Map() };
+    const spec = { key: uri.toString(), name, path: uri.fsPath, text, ...parsed, byId: new Map(), rules };
     for (const r of spec.requirements) {
       r.specKey = spec.key; r.uid = `${spec.key}#${r.id}`;
       if (!spec.byId.has(r.id)) spec.byId.set(r.id, r);

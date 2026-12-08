@@ -50,28 +50,33 @@ function reqLabel(/** @type {Requirement} */ r) {
 class IdFinder {
   constructor(/** @type {SpecIndex} */ index) {
     this.index = index;
-    /** @type {RegExp[] | null} */
+    /** @type {Map<string, RegExp[]> | null} */
     this.regs = null;
     index.onDidChange(() => { this.regs = null; });
   }
 
-  regexes() {
-    if (!this.regs) {
-      /** @type {RegExp[]} */ const regs = [];
+  /** Regex de références applicables à un document : celles de son fichier (règles fileOverrides incluses) + identifiants connus. */
+  regexes(/** @type {vscode.TextDocument} */ doc) {
+    const spec = specOfDocument(this.index, doc);
+    const key = spec ? 'spec:' + spec.name : '*';
+    if (!this.regs) this.regs = new Map();
+    let regs = this.regs.get(key);
+    if (!regs) {
+      regs = [];
       try {
-        const rx = compileOptions(this.index.model.options);
+        const rx = spec ? this.index.model.parseOptionsFor(spec.name, spec.path).rx : compileOptions(this.index.model.options);
         if (rx.ref) regs.push(rx.ref);
       } catch { /* regex invalide : signalée ailleurs */ }
       if (this.index.model.byId.size) regs.push(this.index.model.knownIdRegex());
-      this.regs = regs;
+      this.regs.set(key, regs);
     }
-    return this.regs;
+    return regs;
   }
 
   /** @returns {{ id: string, range: vscode.Range } | undefined} */
   at(/** @type {vscode.TextDocument} */ doc, /** @type {vscode.Position} */ pos) {
     const text = doc.lineAt(pos.line).text;
-    for (const re of this.regexes()) {
+    for (const re of this.regexes(doc)) {
       re.lastIndex = 0;
       let m;
       while ((m = re.exec(text))) {

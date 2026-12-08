@@ -1,0 +1,11 @@
+Cahier des charges client X
+
+REQ_0001 - Interface de supervision
+Le système doit exposer ses états à la supervision. Voir aussi REQ_0002 et SYS-001/1.
+@prio: haute
+END
+
+REQ_0002 - Journal d'audit
+Toute commande doit être journalisée.
+@prio: moyenne
+END

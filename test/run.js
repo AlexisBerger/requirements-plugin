@@ -262,6 +262,35 @@ test('version : cohérence version / contenu dans la comparaison', () => {
   assert.strictEqual(res.stats.versionWarnings, 2);
 });
 
+test('regex par fichier : motifs glob', () => {
+  const { matchesGlob } = require('../src/core/fileOverrides');
+  assert.ok(matchesGlob('SRS_*.docx', 'specs/v2/SRS_Nav.docx'));      // sans « / » : nom seul
+  assert.ok(matchesGlob('specs/**/*.pdf', 'specs/a/b/x.PDF'));         // insensible à la casse
+  assert.ok(matchesGlob('specs/**', 'specs/x.pdf'));
+  assert.ok(matchesGlob('**/*.{docx,pdf}', 'x.pdf'));
+  assert.ok(!matchesGlob('specs/*.pdf', 'specs/a/x.pdf'));
+  assert.ok(!matchesGlob('SRS_*.docx', 'SYS_Spec.docx'));
+});
+
+test('regex par fichier : règles appliquées dans l\'ordre, validation', () => {
+  const m = new SpecModel();
+  m.options = { ...DEFAULT_OPTIONS, fileOverrides: [
+    { name: 'Client X', files: 'clientX/**', startPattern: '^(?<id>REQ_\\d+)\\s+-\\s+(?<title>.+)$', endPattern: '^END$', attributePattern: '^@(?<key>\\w+):\\s*(?<value>.+)$' },
+    { files: ['*.md'], endPattern: '^FIN$' }
+  ] };
+  m.setSpec('a', { name: 'clientX/cdc.txt', path: 'cdc.txt', text: 'REQ_1 - Titre\nTexte\n@prio: haute\nEND' });
+  m.setSpec('b', { name: 'sys.docx', path: 'sys.docx', text: '[SYS-1/2] (T)\nTexte\n[ReqEnd]' });
+  m.setSpec('c', { name: 'clientX/notes.md', path: 'notes.md', text: 'REQ_2 - Titre\nTexte\nFIN' });
+  m.rebuild();
+  assert.deepStrictEqual(m.specs.get('a').requirements.map(r => [r.id, r.title, r.attributes[0].key]), [['REQ_1', 'Titre', 'prio']]);
+  assert.deepStrictEqual(m.specs.get('b').requirements.map(r => [r.id, r.version]), [['SYS-1', '2']]);
+  assert.deepStrictEqual(m.specs.get('c').requirements.map(r => [r.id, r.closed]), [['REQ_2', true]], 'deux règles cumulées');
+  assert.strictEqual(m.specs.get('a').rules.length, 1);
+  assert.strictEqual(m.specs.get('c').rules.length, 2);
+  assert.throws(() => SpecModel.validate({ ...DEFAULT_OPTIONS, fileOverrides: [{ name: 'KO', files: 'x', endPattern: '([' }] }), /endPattern.*règle « KO »/);
+  assert.throws(() => SpecModel.validate({ ...DEFAULT_OPTIONS, fileOverrides: [{ endPattern: 'x' }] }), /doit définir « files »/);
+});
+
 // ------------------------------------------------------------------ extension (VS Code simulé)
 let ext, vs;
 test('extension : activation et indexation', async () => {
@@ -347,6 +376,45 @@ test('extension : graphe', async () => {
   const ed = vs.window.activeTextEditor;
   assert.ok(ed.document.uri.path.includes('SYS_Spec'));
   assert.ok(ed.document.lineAt(ed.revealed.start.line).text.startsWith('[SYS-002/2] (Positionnement)'));
+});
+
+test('extension : regex propres à un fichier (fileOverrides)', async () => {
+  const f = path.join(__dirname, 'fixtures', 'clientX', 'CDC_clientX.txt');
+  vs.__state.files.push(f);
+  vs.__state.config['specNav.requirement.fileOverrides'] = [{
+    name: 'Client X', files: '**/clientX/*.txt',
+    startPattern: '^(?<id>REQ_\\d{4})\\s+-\\s+(?<title>.+)$', endPattern: '^END$',
+    attributePattern: '^@(?<key>\\w+):\\s*(?<value>.+)$', referencePattern: '\\b(?<id>(?:REQ_\\d{4}|[A-Z]+-\\d+))(?:/(?<version>\\d+))?\\b'
+  }];
+  ext.index.applyOptions(true);
+  await ext.index.refresh();
+  const m = ext.index.model;
+  const spec = [...m.specs.values()].find(s => s.path === f);
+  assert.ok(spec, 'document indexé');
+  assert.deepStrictEqual(spec.requirements.map(r => [r.id, r.title, r.attributes.map(a => a.value).join()]),
+    [['REQ_0001', 'Interface de supervision', 'haute'], ['REQ_0002', 'Journal d\'audit', 'moyenne']]);
+  // références vers ce document et depuis ce document vers les specs au format par défaut
+  const r1 = spec.requirements[0];
+  assert.deepStrictEqual(m.outgoing.get(r1.uid).map(o => [o.id, o.targets.length]), [['REQ_0002', 1], ['SYS-001', 1]]);
+  // les autres documents gardent les regex globales
+  assert.strictEqual(m.allRequirements().length, 27 + 2);
+  const tree = vs.__state.treeViews[0].treeDataProvider;
+  assert.ok(/regex dédiées/.test(tree.getTreeItem({ kind: 'spec', key: spec.key }).description));
+  // le survol dans ce document utilise sa propre regex de références
+  const { viewUri } = require('../src/providers');
+  const doc = await vs.workspace.openTextDocument(viewUri(spec));
+  const line = doc.getText().split('\n').findIndex(l => l.includes('Voir aussi REQ_0002'));
+  const hover = vs.__state.providers.hover.provideHover(doc, new vs.Position(line, doc.lineAt(line).text.indexOf('REQ_0002') + 2));
+  assert.ok(hover.contents.value.includes('Journal d'));
+  // regex invalide dans une règle : message explicite, configuration précédente conservée
+  vs.__state.config['specNav.requirement.fileOverrides'] = [{ name: 'Cassée', files: '*.txt', startPattern: '([' }];
+  assert.strictEqual(ext.index.applyOptions(true), false);
+  assert.ok(vs.__state.messages.some(x => x[0] === 'error' && /règle « Cassée »/.test(x[1])));
+  vs.__state.messages.length = 0;
+  delete vs.__state.config['specNav.requirement.fileOverrides'];
+  vs.__state.files.pop();
+  ext.index.applyOptions(true);
+  await ext.index.refresh();
 });
 
 test('extension : changement de regex → ré-analyse sans ré-extraction', async () => {
