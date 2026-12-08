@@ -10,7 +10,7 @@
 /** Options du parseur qu'une règle peut redéfinir. */
 const OVERRIDABLE = [
   'startPattern', 'endPattern', 'attributePattern', 'attributesStartPattern', 'referencePattern',
-  'notePattern', 'regexFlags', 'attributeKeys', 'trailingAttributes', 'allowImplicitEnd', 'titleOnNextLine', 'ignoreLinePatterns'
+  'notePattern', 'ignoreHeadersFooters', 'headerMarginMm', 'footerMarginMm', 'regexFlags', 'attributeKeys', 'trailingAttributes', 'allowImplicitEnd', 'titleOnNextLine', 'ignoreLinePatterns'
 ];
 
 /** @type {Map<string, RegExp>} */

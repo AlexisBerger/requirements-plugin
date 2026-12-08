@@ -228,8 +228,8 @@ test('en-têtes / pieds de page : lignes répétées retirées, marqueurs proté
   assert.strictEqual(r.pages[0], '[A-1/1] (T)\nLe système doit démarrer.\n[ReqEnd]');
   // Sans protection, « [ReqEnd] » (répété en bas de chaque page) serait retiré
   assert.ok(!removeHeadersFooters(pages).pages[0].includes('[ReqEnd]'));
-  // Document d'une seule page : rien n'est retiré
-  assert.strictEqual(removeHeadersFooters([pages[0]]).removed, 0);
+  // Document d'une seule page : seul le numéro de page (« Page 1 / 3 ») est retiré, pas l'en-tête
+  assert.deepStrictEqual(removeHeadersFooters([pages[0]]).removedLines, ['Page 1 / 3']);
 });
 
 test('en-têtes / pieds de page : PDF multi-pages (option activée / désactivée)', async () => {
@@ -242,6 +242,42 @@ test('en-têtes / pieds de page : PDF multi-pages (option activée / désactivé
   assert.ok(on.every(r => !/DOC-SPEC|Page \d/.test(r.text)));
   const off = parseRequirements(await extractText(f, { vendorDir: VENDOR, ignoreHeadersFooters: false })).requirements;
   assert.ok(off.some(r => /DOC-SPEC-042|Page \d/.test(r.text + r.attributes.map(a => a.value).join(' '))), 'sans l\'option, l\'en-tête / pied de page pollue une exigence');
+});
+
+test('en-têtes / pieds de page : PDF difficile (en-tête dessiné après le corps, 4 lignes, pages paires / impaires)', async () => {
+  const f = path.join(__dirname, 'fixtures', 'header_footer_hard.pdf');
+  const { compileOptions } = require('../src/core/parser');
+  const rx = compileOptions({});
+  const HF = /ACME|DOC-HARD|Diffusion restreinte|^Spécification difficile$|[Pp]age \d/;
+  const engines = ['pdfjs'];
+  try { require('child_process').execFileSync('pdftotext', ['-v'], { stdio: 'ignore' }); engines.push('pdftotext'); } catch { /* absent */ }
+  for (const pdfEngine of engines) {
+    const t = await extractText(f, { vendorDir: VENDOR, pdfEngine, protectPatterns: [rx.start, rx.end] });
+    assert.deepStrictEqual(t.split('\n').filter(l => HF.test(l.trim())), [], `${pdfEngine} : en-têtes / pieds de page restants`);
+    const reqs = parseRequirements(t).requirements;
+    assert.strictEqual(reqs.length, 8, pdfEngine);
+    for (const r of reqs) {
+      assert.deepStrictEqual(r.attributes.map(a => a.key), ['Priorité', 'Description', 'Statut'], `${pdfEngine} ${r.id}`);
+      assert.strictEqual(r.notes.length, 1, `${pdfEngine} ${r.id}`);
+      assert.strictEqual(r.attributes[1].value.split('\n').length, 2, `${pdfEngine} ${r.id} : description sur 2 lignes`);
+    }
+  }
+  // Une ligne du corps répétée à la même hauteur sur plusieurs pages n'est pas prise pour un pied de page
+  const fs2 = path.join(__dirname, 'fixtures', 'header_footer.pdf');
+  const count = t2 => t2.split('\n').filter(l => /^duplication\. Le logiciel doit traiter/.test(l)).length;
+  const on = await extractText(fs2, { vendorDir: VENDOR, protectPatterns: [rx.start, rx.end] });
+  const off = await extractText(fs2, { vendorDir: VENDOR, ignoreHeadersFooters: false });
+  assert.strictEqual(count(on), count(off));
+});
+
+test('en-têtes / pieds de page : marges fixes en mm', async () => {
+  const f = path.join(__dirname, 'fixtures', 'header_footer_hard.pdf');
+  // détection automatique désactivée : seules les marges agissent (en-tête à ~14-24 mm du haut, pied à ~14 mm du bas)
+  const t = await extractText(f, { vendorDir: VENDOR, ignoreHeadersFooters: false, headerMarginMm: 30, footerMarginMm: 20 });
+  assert.ok(!/ACME|DOC-HARD|Page \d|page \d/.test(t));
+  assert.strictEqual(parseRequirements(t).requirements.length, 8);
+  const none = await extractText(f, { vendorDir: VENDOR, ignoreHeadersFooters: false });
+  assert.ok(/ACME/.test(none), 'sans détection ni marges, l\'en-tête reste');
 });
 
 // ------------------------------------------------------------------ modèle / traçabilité
@@ -501,6 +537,23 @@ test('extension : regex propres à un fichier (fileOverrides)', async () => {
   vs.__state.files.pop();
   ext.index.applyOptions(true);
   await ext.index.refresh();
+});
+
+test('extension : marges d\'en-tête / pied de page propres à un fichier (fileOverrides)', async () => {
+  const f = path.join(__dirname, 'fixtures', 'header_footer_hard.pdf');
+  vs.__state.files.push(f);
+  vs.__state.config['specNav.extraction.ignoreHeadersFooters'] = false;
+  vs.__state.config['specNav.requirement.fileOverrides'] = [{ name: 'PDF difficile', files: '**/header_footer_hard.pdf', headerMarginMm: 30, footerMarginMm: 20 }];
+  ext.index.applyOptions(false);
+  await ext.index.refresh({ force: true });
+  const spec = [...ext.index.model.specs.values()].find(s => s.path === f);
+  assert.ok(spec && !/ACME|DOC-HARD/.test(spec.text), 'marges du fichier appliquées');
+  assert.strictEqual(spec.requirements.length, 8);
+  delete vs.__state.config['specNav.extraction.ignoreHeadersFooters'];
+  delete vs.__state.config['specNav.requirement.fileOverrides'];
+  vs.__state.files.pop();
+  ext.index.applyOptions(false);
+  await ext.index.refresh({ force: true });
 });
 
 test('extension : changement de regex → ré-analyse sans ré-extraction', async () => {

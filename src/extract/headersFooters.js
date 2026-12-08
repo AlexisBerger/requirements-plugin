@@ -2,62 +2,113 @@
 'use strict';
 
 /**
- * Suppression des en-têtes et pieds de page répétés d'un document paginé (PDF).
+ * Suppression des en-têtes et pieds de page d'un document paginé (PDF).
  *
- * Principe : sur chaque page, les premières et dernières lignes non vides sont candidates.
- * Une ligne candidate est un en-tête / pied de page si, une fois normalisée (chiffres → « # »,
- * pour absorber numéros de page et dates), on la retrouve au MÊME rang en haut (ou en bas)
- * d'au moins la moitié des pages (et d'au moins 2 pages).
- * Les lignes qui ressemblent à un marqueur d'exigence (`protect`) ne sont jamais supprimées.
+ * 1. Marges fixes (optionnel) : toute ligne située à moins de `topMarginMm` du haut ou de
+ *    `bottomMarginMm` du bas de la page est retirée.
+ * 2. Détection automatique :
+ *    - avec positions (PDF.js) : une ligne de la bande haute ou basse de la page (BAND) est un en-tête /
+ *      pied de page si le même texte (chiffres normalisés : numéros de page, dates) revient à la même
+ *      hauteur (± quelques points) sur au moins un quart des pages (et au moins 2). L'ordre des lignes dans
+ *      le flux PDF n'a pas d'importance (en-tête dessiné après le corps, pages paires / impaires différentes,
+ *      en-têtes de plusieurs lignes) ;
+ *    - sans positions (pdftotext) : on examine les ZONE premières et dernières lignes de chaque page,
+ *      même critère de répétition, au même rang ;
+ *    - un texte qui apparaît aussi dans le corps d'une page (hors bandes) n'est jamais un en-tête ;
+ *    - un numéro de page seul (« 3 », « Page 3 / 12 », « - 3 - ») dans la bande est toujours retiré.
+ * Les lignes qui correspondent à un marqueur d'exigence (`protect`) ne sont jamais retirées.
  */
 
-const ZONE = 3; // lignes examinées en haut et en bas de chaque page
+const BAND = 0.15;      // fraction de la hauteur de page examinée en haut et en bas
+const ZONE = 5;         // lignes examinées en haut et en bas (sans positions)
+const SHARE = 0.25;     // part minimale des pages où la ligne doit se répéter
+const BUCKET = 4;       // tolérance verticale (points)
+const MM = 72 / 25.4;   // points par millimètre
+
+/**
+ * @typedef {{ text: string, top?: number, fromTop?: number, fromBottom?: number }} PageLine
+ * @typedef {{ lines: PageLine[] }} Page
+ */
 
 function normalizeLine(/** @type {string} */ l) {
   return l.trim().replace(/\s+/g, ' ').replace(/\d+/g, '#').toLowerCase();
 }
 
+const PAGE_NUMBER = /^(?:[-–—]\s*)?(?:(?:page|p\.|pg\.?)\s*)?(?:#|[ivxlc]+)(?:\s*(?:\/|sur|of|de)\s*#)?(?:\s*[-–—])?$/;
+
 /**
- * @param {string[]} pages texte de chaque page
- * @param {{ protect?: RegExp[], minPages?: number }} [opts]
- * @returns {{ pages: string[], removed: number }}
+ * @param {(Page | string)[]} input pages (objets avec positions, ou texte brut d'une page)
+ * @param {{ protect?: RegExp[], topMarginMm?: number, bottomMarginMm?: number, auto?: boolean }} [opts]
+ * @returns {{ pages: string[], removed: number, removedLines: string[] }}
  */
-function removeHeadersFooters(pages, opts = {}) {
+function removeHeadersFooters(input, opts = {}) {
+  /** @type {Page[]} */
+  const pages = input.map(p => typeof p === 'string' ? { lines: p.split('\n').map(text => ({ text })) } : p);
   const protect = opts.protect || [];
-  const pageLines = pages.map(p => p.split('\n'));
-  const nonEmpty = pageLines.map(lines => lines.map((l, i) => i).filter(i => lines[i].trim()));
-  const nPages = nonEmpty.filter(x => x.length).length;
-  if (nPages < 2) return { pages, removed: 0 };
-  const threshold = Math.max(opts.minPages || 2, Math.ceil(nPages / 2));
-
-  /** @type {Map<string, Set<number>>} */ const seen = new Map();
   const isProtected = (/** @type {string} */ l) => protect.some(r => { r.lastIndex = 0; return r.test(l); });
-  /** @returns {[string, number][]} clé de candidature → index de ligne */
-  const candidates = (/** @type {number} */ p) => {
-    const idx = nonEmpty[p], lines = pageLines[p];
-    /** @type {[string, number][]} */ const out = [];
-    const n = Math.min(ZONE, idx.length);
-    for (let r = 0; r < n; r++) {
-      const top = idx[r], bottom = idx[idx.length - 1 - r];
-      if (!isProtected(lines[top])) out.push([`h${r}:${normalizeLine(lines[top])}`, top]);
-      if (!isProtected(lines[bottom])) out.push([`f${r}:${normalizeLine(lines[bottom])}`, bottom]);
-    }
-    return out;
-  };
-  pageLines.forEach((_, p) => {
-    for (const [k] of candidates(p)) {
-      if (!seen.has(k)) seen.set(k, new Set());
-      /** @type {Set<number>} */ (seen.get(k)).add(p);
-    }
-  });
+  /** @type {Set<PageLine>} */ const drop = new Set();
 
-  let removed = 0;
-  const out = pageLines.map((lines, p) => {
-    const drop = new Set(candidates(p).filter(([k]) => (/** @type {Set<number>} */ (seen.get(k))).size >= threshold).map(([, i]) => i));
-    removed += drop.size;
-    return lines.filter((_, i) => !drop.has(i)).join('\n');
-  });
-  return { pages: out, removed };
+  // 1. Marges fixes
+  const topPt = (opts.topMarginMm || 0) * MM, bottomPt = (opts.bottomMarginMm || 0) * MM;
+  if (topPt > 0 || bottomPt > 0) {
+    for (const pg of pages) for (const l of pg.lines) {
+      if (!l.text.trim() || isProtected(l.text)) continue;
+      if ((topPt > 0 && l.fromTop !== undefined && l.fromTop <= topPt) || (bottomPt > 0 && l.fromBottom !== undefined && l.fromBottom <= bottomPt)) drop.add(l);
+    }
+  }
+
+  // 2. Détection automatique
+  if (opts.auto !== false) {
+    const nPages = pages.filter(pg => pg.lines.some(l => l.text.trim())).length;
+    const threshold = Math.max(2, Math.ceil(nPages * SHARE));
+    /** @type {Map<string, Set<number>>} */ const seen = new Map();
+    // Textes présents dans le corps des pages (hors bandes / zones examinées) : ce sont des contenus, pas des en-têtes
+    /** @type {Set<string>} */ const inBody = new Set();
+    /** @type {{ line: PageLine, keys: string[], pageNumber: boolean }[][]} */
+    const cands = pages.map((pg, p) => {
+      const lines = pg.lines.filter(l => l.text.trim() && !isProtected(l.text));
+      const positioned = lines.length > 0 && lines.every(l => l.top !== undefined);
+      /** @type {{ line: PageLine, keys: string[], pageNumber: boolean }[]} */ const out = [];
+      if (positioned) {
+        for (const l of lines) {
+          const top = /** @type {number} */ (l.top);
+          const zone = top <= BAND ? 'h' : top >= 1 - BAND ? 'f' : '';
+          if (!zone) { inBody.add(normalizeLine(l.text)); continue; }
+          const dist = zone === 'h' ? /** @type {number} */ (l.fromTop) : /** @type {number} */ (l.fromBottom);
+          const b = Math.round(dist / BUCKET), n = normalizeLine(l.text);
+          out.push({ line: l, keys: [b - 1, b, b + 1].map(x => `${zone}|${x}|${n}`), pageNumber: PAGE_NUMBER.test(n) });
+        }
+      } else {
+        const k = Math.min(ZONE, lines.length);
+        for (let r = k; r < lines.length - k; r++) inBody.add(normalizeLine(lines[r].text));
+        for (let r = 0; r < k; r++) {
+          const top = lines[r], bottom = lines[lines.length - 1 - r];
+          out.push({ line: top, keys: [`h${r}|${normalizeLine(top.text)}`], pageNumber: r === 0 && PAGE_NUMBER.test(normalizeLine(top.text)) });
+          out.push({ line: bottom, keys: [`f${r}|${normalizeLine(bottom.text)}`], pageNumber: r === 0 && PAGE_NUMBER.test(normalizeLine(bottom.text)) });
+        }
+      }
+      // Clé principale enregistrée une fois par page (la clé centrale pour les positions)
+      for (const c of out) {
+        const main = c.keys.length === 3 ? c.keys[1] : c.keys[0];
+        if (!seen.has(main)) seen.set(main, new Set());
+        /** @type {Set<number>} */ (seen.get(main)).add(p);
+      }
+      return out;
+    });
+    for (const list of cands) {
+      for (const c of list) {
+        /** @type {Set<number>} */ const pagesSeen = new Set();
+        for (const k of c.keys) for (const p of seen.get(k) || []) pagesSeen.add(p);
+        if (c.pageNumber || (nPages >= 2 && pagesSeen.size >= threshold && !inBody.has(normalizeLine(c.line.text)))) drop.add(c.line);
+      }
+    }
+  }
+
+  return {
+    pages: pages.map(pg => pg.lines.filter(l => !drop.has(l)).map(l => l.text).join('\n')),
+    removed: drop.size,
+    removedLines: [...drop].map(l => l.text)
+  };
 }
 
 module.exports = { removeHeadersFooters, normalizeLine };

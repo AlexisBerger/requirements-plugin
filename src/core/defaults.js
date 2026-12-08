@@ -50,6 +50,11 @@ const DEFAULT_OPTIONS = {
    * Les règles qui correspondent au fichier s'appliquent dans l'ordre par-dessus les options globales.
    */
   fileOverrides: [],
+  /** PDF : détection automatique des en-têtes / pieds de page (lignes répétées à la même hauteur). */
+  ignoreHeadersFooters: true,
+  /** PDF : zones fixes ignorées, en mm depuis le haut / le bas de la page (0 = aucune). */
+  headerMarginMm: 0,
+  footerMarginMm: 0,
   /** Lignes ignorées (en-têtes / pieds de page PDF, numéros de page…). */
   ignoreLinePatterns: [
     '^\\s*(?:Page|p\\.)\\s*\\d+(?:\\s*(?:/|sur|of|de)\\s*\\d+)?\\s*$',

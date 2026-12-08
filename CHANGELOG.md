@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0
+- **En-têtes / pieds de page des PDF** : détection d'après la position réelle des lignes sur la page (PDF.js) et non plus l'ordre du texte. Corrige les cas où ils n'étaient pas ignorés : en-tête placé après le corps dans le flux PDF, en-têtes de plus de 3 lignes, pieds de page différents sur les pages paires / impaires, page de garde sans en-tête. Un texte présent dans le corps d'une page n'est jamais retiré ; numéros de page seuls toujours retirés.
+- Nouveaux paramètres `specNav.extraction.headerMarginMm` / `footerMarginMm` (zones fixes en mm), réglables aussi par fichier dans `fileOverrides`, comme `ignoreHeadersFooters`.
+- Changer ces réglages ou `fileOverrides` ré-extrait les documents concernés.
+
 ## 1.3.0
 - **Attributs sur plusieurs lignes** au format `<clé>: <texte>` : les lignes suivantes prolongent la valeur, qui peut aussi commencer à la ligne suivante (`Description:` seul). Valeurs multi-lignes affichées dans le survol, le plan, l'arbre et le graphe ; références détectées dans toutes les lignes.
 - **Notes** `Note : <texte>` sur plusieurs lignes, distinctes des attributs (paramètre `specNav.requirement.notePattern`) : survol, arbre, plan, graphe, comparaison et export CSV.

@@ -13,6 +13,7 @@ for (const s of SETTINGS) {
   if (s.enum) p.enum = s.enum;
   if (s.enumDescriptions) p.enumDescriptions = s.enumDescriptions;
   if (s.items) p.items = s.items;
+  if (s.minimum !== undefined) p.minimum = s.minimum;
   props['specNav.' + s.key] = p;
 }
 pkg.contributes.configuration.properties = props;

@@ -42,8 +42,12 @@ class SpecIndex {
 
     this.disposables.push(vscode.workspace.onDidChangeConfiguration(e => {
       if (e.affectsConfiguration('specNav.files') || e.affectsConfiguration('specNav.extraction.pdfEngine') || e.affectsConfiguration('specNav.extraction.ignoreHeadersFooters') ||
+          e.affectsConfiguration('specNav.extraction.headerMarginMm') || e.affectsConfiguration('specNav.extraction.footerMarginMm') ||
+          e.affectsConfiguration('specNav.extraction.ignoreLinePatterns') || e.affectsConfiguration('specNav.requirement.fileOverrides') ||
           e.affectsConfiguration('specNav.extraction.pdftotextPath') || e.affectsConfiguration('specNav.extraction.libreOfficePath')) {
         const force = !e.affectsConfiguration('specNav.files');
+        // Options à jour (regex par fichier, marges…) avant la ré-extraction
+        if (PARSE_KEYS.some(k => e.affectsConfiguration(k)) && !this.applyOptions(false)) return;
         this.watch();
         this.refresh({ force });
       } else if (PARSE_KEYS.some(k => e.affectsConfiguration(k))) {
@@ -166,7 +170,8 @@ class SpecIndex {
     const text = await extractText(uri.fsPath, {
       vendorDir: this.vendorDir,
       pdfEngine: /** @type {string} */ (setting('extraction.pdfEngine')),
-      ignoreHeadersFooters: !!setting('extraction.ignoreHeadersFooters'),
+      // Réglages d'extraction propres au fichier (fileOverrides) ou globaux
+      ...this.extractionOptions(uri),
       protectPatterns: this.protectPatterns(uri),
       log: (/** @type {string} */ m) => this.log.appendLine(m),
       pdftotextPath: /** @type {string} */ (setting('extraction.pdftotextPath')),
@@ -187,6 +192,17 @@ class SpecIndex {
       this.log.appendLine(`[extraction] ${uri.fsPath} : ${msg}`);
       this.model.setError(key, { name, path: uri.fsPath, external }, msg);
     }
+  }
+
+  /** Options d'en-têtes / pieds de page applicables à un fichier (paramètres globaux + règles fileOverrides). */
+  extractionOptions(/** @type {vscode.Uri} */ uri) {
+    let o = this.model.options;
+    try { o = this.model.parseOptionsFor(this.displayName(uri, !vscode.workspace.getWorkspaceFolder(uri)), uri.fsPath).options; } catch { /* regex invalide : signalée ailleurs */ }
+    return {
+      ignoreHeadersFooters: o.ignoreHeadersFooters !== false,
+      headerMarginMm: Number(o.headerMarginMm) || 0,
+      footerMarginMm: Number(o.footerMarginMm) || 0
+    };
   }
 
   /** Marqueurs d'exigence (début / fin) à ne jamais prendre pour un en-tête ou un pied de page. */

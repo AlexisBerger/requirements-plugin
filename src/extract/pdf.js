@@ -82,10 +82,18 @@ function loadPdfjs(/** @type {string} */ vendorDir) {
 }
 
 /**
- * Extraction via PDF.js (embarqué) avec reconstitution des lignes à partir des coordonnées.
- * @param {Buffer} buf @param {string} vendorDir
+ * @typedef {{ text: string, top?: number, fromTop?: number, fromBottom?: number }} PageLine
+ *   top : position verticale relative (0 = haut de page, 1 = bas) ; fromTop / fromBottom : distance au bord en points
+ * @typedef {{ lines: PageLine[], height?: number }} Page
  */
-async function pdfjsToText(buf, vendorDir) {
+
+/**
+ * Extraction via PDF.js (embarqué) : lignes reconstituées à partir des coordonnées, avec leur position
+ * sur la page (utilisée pour repérer les en-têtes / pieds de page quel que soit l'ordre du flux PDF).
+ * @param {Buffer} buf @param {string} vendorDir
+ * @returns {Promise<Page[]>}
+ */
+async function pdfjsPages(buf, vendorDir) {
   const lib = await loadPdfjs(vendorDir);
   const task = lib.getDocument({
     data: new Uint8Array(buf),
@@ -98,13 +106,20 @@ async function pdfjsToText(buf, vendorDir) {
     verbosity: 0
   });
   const doc = await task.promise;
-  /** @type {string[]} */ const lines = [];
+  /** @type {Page[]} */ const pages = [];
   try {
     for (let p = 1; p <= doc.numPages; p++) {
       const page = await doc.getPage(p);
+      // Le viewport applique la rotation de la page : vy = distance au bord haut tel qu'affiché
+      const vp = page.getViewport({ scale: 1 });
       const tc = await page.getTextContent();
-      let line = '', lastY = /** @type {number|null} */ (null), lastEnd = /** @type {number|null} */ (null);
-      const flush = () => { lines.push(line.replace(/\s+$/, '')); line = ''; lastY = null; lastEnd = null; };
+      /** @type {PageLine[]} */ const lines = [];
+      let line = '', lastY = /** @type {number|null} */ (null), lastEnd = /** @type {number|null} */ (null), vy = 0;
+      const flush = () => {
+        const text = line.replace(/\s+$/, '');
+        lines.push({ text, top: vp.height ? vy / vp.height : undefined, fromTop: vy, fromBottom: vp.height - vy });
+        line = ''; lastY = null; lastEnd = null;
+      };
       for (const it of tc.items) {
         if (!('str' in it)) continue;
         const [, , c, d, x, y] = it.transform;
@@ -112,18 +127,25 @@ async function pdfjsToText(buf, vendorDir) {
         if (it.str === '') { if (it.hasEOL && line) flush(); continue; }
         if (lastY !== null && Math.abs(y - lastY) > h * 0.5) flush();
         else if (lastEnd !== null && x - lastEnd > h * 0.2 && !/\s$/.test(line) && !/^\s/.test(it.str)) line += ' ';
+        if (!line) vy = vp.convertToViewportPoint(x, y)[1];
         line += it.str;
         lastY = y; lastEnd = x + (it.width || 0);
         if (it.hasEOL) flush();
       }
       if (line) flush();
-      lines.push('\f'); // saut de page (utilisé pour repérer les en-têtes / pieds de page)
+      pages.push({ lines, height: vp.height });
       page.cleanup();
     }
   } finally {
     await task.destroy();
   }
-  return lines.join('\n');
+  return pages;
+}
+
+/** Texte brut via PDF.js (pages séparées par « \f »). */
+async function pdfjsToText(/** @type {Buffer} */ buf, /** @type {string} */ vendorDir) {
+  const pages = await pdfjsPages(buf, vendorDir);
+  return pages.map(pg => pg.lines.map(l => l.text).join('\n')).join('\n\f\n');
 }
 
 /** Extraction via l'outil pdftotext (poppler) s'il est installé. */
@@ -135,23 +157,36 @@ function pdftotextToText(/** @type {string} */ file, exe = 'pdftotext') {
   });
 }
 
+/** Texte pdftotext → pages (sans positions ; sauts de page « \f »). */
+function textToPages(/** @type {string} */ text) {
+  return text.replace(/\r\n?/g, '\n').split('\f').map(p => ({ lines: p.split('\n').map(t => ({ text: t })) }));
+}
+
 /**
+ * Pages d'un PDF (PDF.js avec positions, ou pdftotext sans positions).
  * @param {string} file @param {Buffer} buf
  * @param {{ pdfEngine?: string, pdftotextPath?: string, vendorDir: string }} opts
+ * @returns {Promise<Page[]>}
  */
-async function pdfToText(file, buf, opts) {
+async function pdfToPages(file, buf, opts) {
   const engine = opts.pdfEngine || 'auto';
-  if (engine === 'pdftotext') return pdftotextToText(file, opts.pdftotextPath);
+  if (engine === 'pdftotext') return textToPages(await pdftotextToText(file, opts.pdftotextPath));
   try {
-    return await pdfjsToText(buf, opts.vendorDir);
+    return await pdfjsPages(buf, opts.vendorDir);
   } catch (e) {
     if (engine === 'pdfjs') throw e;
     try {
-      return await pdftotextToText(file, opts.pdftotextPath);
+      return textToPages(await pdftotextToText(file, opts.pdftotextPath));
     } catch (e2) {
       throw new Error(`Lecture PDF impossible. PDF.js : ${/** @type {Error} */ (e).message} — ${/** @type {Error} */ (e2).message}`);
     }
   }
 }
 
-module.exports = { pdfToText, pdfjsToText, pdftotextToText };
+/** Texte d'un PDF (pages séparées par « \f »). */
+async function pdfToText(/** @type {string} */ file, /** @type {Buffer} */ buf, /** @type {any} */ opts) {
+  const pages = await pdfToPages(file, buf, opts);
+  return pages.map(pg => pg.lines.map(l => l.text).join('\n')).join('\n\f\n');
+}
+
+module.exports = { pdfToText, pdfToPages, pdfjsPages, pdfjsToText, pdftotextToText };
