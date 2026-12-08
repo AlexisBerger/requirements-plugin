@@ -6,6 +6,7 @@ const path = require('path');
 const { webviewHtml } = require('./webview');
 const { compareSpecs, unifiedDiff, renderSpec, VERSION_WARNING_TEXT, versionChanged, onlyVersionChanges } = require('../core/diff');
 const { coreOptions, setting } = require('../config');
+const { parseFilter, matchesFilter } = require('../core/attrFilter');
 const { revealRequirement } = require('../providers');
 
 /**
@@ -42,6 +43,8 @@ class DiffPanel {
     this.ready = false;
     /** @type {any} */
     this.payload = null;
+    // Filtre par attributs du rapport : initialisé avec le filtre actif de l'arbre / du graphe
+    this.filterExpr = index.attrFilter ? index.attrFilter.expr : '';
     this.panel = vscode.window.createWebviewPanel('specNav.diff', this.title(), vscode.ViewColumn.Active, {
       enableScripts: true,
       retainContextWhenHidden: true,
@@ -83,6 +86,7 @@ class DiffPanel {
       a: { name: a.name, path: a.path, count: a.requirements.length, issues: a.issues.length },
       b: { name: b.name, path: b.path, count: b.requirements.length, issues: b.issues.length },
       stats: this.result.stats,
+      attrFilter: this.evalFilter(this.filterExpr),
       duplicates: [this.result.duplicatesA, this.result.duplicatesB],
       showUnchanged: !!setting('diff.showUnchanged'),
       items: this.result.items.map(it => ({
@@ -94,6 +98,38 @@ class DiffPanel {
       }))
     };
     this.post();
+  }
+
+  /**
+   * Indices des éléments du rapport dont l'exigence (ancienne OU nouvelle version) satisfait le filtre.
+   * @returns {{ expr: string, indices: number[] | null, error?: string }}
+   */
+  evalFilter(/** @type {string} */ expr) {
+    if (!this.result || !String(expr || '').trim()) return { expr: expr || '', indices: null };
+    try {
+      const f = parseFilter(expr);
+      if (!f.conditions.length) return { expr, indices: null };
+      const a = /** @type {Spec} */ (this.a), b = /** @type {Spec} */ (this.b);
+      const indices = [];
+      this.result.items.forEach((it, i) => {
+        if ((it.a && matchesFilter(it.a, f, a.name)) || (it.b && matchesFilter(it.b, f, b.name))) indices.push(i);
+      });
+      return { expr, indices };
+    } catch (e) {
+      return { expr, indices: null, error: /** @type {Error} */ (e).message };
+    }
+  }
+
+  /** Résultat restreint aux éléments retenus par le filtre par attributs du rapport (les autres comptent comme inchangés). */
+  filtered(/** @type {any} */ result) {
+    const { indices } = this.evalFilter(this.filterExpr);
+    if (!indices) return result;
+    const keep = new Set(indices);
+    const items = result.items.map((/** @type {any} */ it, /** @type {number} */ i) => keep.has(i) ? it : { ...it, status: 'unchanged', ignoredSameVersion: true });
+    const stats = { ...result.stats };
+    for (const k of ['added', 'removed', 'modified', 'renamed', 'unchanged', 'moved', 'versionWarnings']) stats[k] = 0;
+    for (const it of items) { stats[it.status]++; if (it.moved && !it.ignoredSameVersion) stats.moved++; }
+    return { ...result, items, stats };
   }
 
   post() {
@@ -114,14 +150,19 @@ class DiffPanel {
         if (r) await revealRequirement(this.index, r, { viewColumn: vscode.ViewColumn.Beside });
         break;
       }
+      case 'attrFilter':
+        this.filterExpr = String(msg.expr || '');
+        this.panel.webview.postMessage({ type: 'attrFilterResult', ...this.evalFilter(this.filterExpr) });
+        break;
       case 'swap':
         [this.uriA, this.uriB] = [this.uriB, this.uriA];
         await this.compute();
         break;
       case 'exportDiff': {
         // Case « seulement les exigences ayant changé de version » : appliquée aussi à l'export
-        const result = msg.onlyVersionChanged ? onlyVersionChanges(this.result) : this.result;
+        const result = this.filtered(msg.onlyVersionChanged ? onlyVersionChanges(this.result) : this.result);
         let text = unifiedDiff(result, a.name, b.name, a.requirements, b.requirements, opts);
+        if (this.filterExpr.trim() && !this.evalFilter(this.filterExpr).error) text = `# Filtre par attributs : ${this.filterExpr}\n` + text;
         if (msg.onlyVersionChanged) text = `# Seulement les exigences ayant changé de version (${/** @type {any} */ (result).ignored} modification(s) sans changement de version ignorée(s))\n` + text;
         const doc = await vscode.workspace.openTextDocument({ content: text, language: 'diff' });
         await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.Beside });
@@ -145,7 +186,7 @@ class DiffPanel {
         const q = (/** @type {any} */ s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
         const label = { added: 'Ajoutée', removed: 'Supprimée', modified: 'Modifiée', renamed: 'Renommée', unchanged: 'Inchangée' };
         const lines = [['Identifiant', 'Ancien identifiant', 'Statut', 'Ancienne version', 'Nouvelle version', 'Alerte version', 'Déplacée', 'Éléments modifiés', 'Titre', 'Ancien titre', 'Notes (nouvelle version)', 'Lignes supprimées', 'Lignes ajoutées'].map(q).join(';')];
-        const result = msg.onlyVersionChanged ? onlyVersionChanges(this.result) : this.result;
+        const result = this.filtered(msg.onlyVersionChanged ? onlyVersionChanges(this.result) : this.result);
         for (const it of result.items) {
           if (/** @type {any} */ (it).ignoredSameVersion) continue;
           const del = it.rows.filter(r => r.type === 'del').map(r => r.text).join('\n');

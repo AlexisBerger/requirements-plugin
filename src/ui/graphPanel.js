@@ -59,7 +59,9 @@ class GraphPanel {
       type: 'data',
       data,
       indexing: this.index.indexing,
-      showUnresolved: !!setting('graph.showUnresolved')
+      showUnresolved: !!setting('graph.showUnresolved'),
+      // Filtre par attributs actif : identifiants (uid) des exigences retenues
+      filter: this.index.attrFilter ? { expr: this.index.attrFilter.expr, uids: this.index.model.allRequirements().filter(r => this.index.passes(r)).map(r => r.uid) } : null
     });
   }
 
@@ -97,6 +99,12 @@ class GraphPanel {
         vscode.window.showInformationMessage(`Graphe exporté : ${target.fsPath}`);
         break;
       }
+      case 'filterAttributes':
+        await vscode.commands.executeCommand('specNav.filterByAttributes');
+        break;
+      case 'clearFilter':
+        await this.index.setAttrFilter('');
+        break;
       case 'refresh':
         await this.index.refresh({ notify: true });
         break;
@@ -127,6 +135,10 @@ const GRAPH_BODY = `
     <label><input type="checkbox" id="showUnresolved"> Introuvables</label>
     <label><input type="checkbox" id="hideIsolated"> Masquer isolées</label>
     <label title="Afficher les identifiants"><input type="checkbox" id="labels" checked> Libellés</label>
+  </div>
+  <div class="group">
+    <button id="filterBtn" title="Filtrer les exigences par attributs (Statut, Priorité…)">⛃ Filtrer…</button>
+    <span id="filterChip" hidden></span>
   </div>
   <div class="group right">
     <button id="fit" title="Recadrer (F)">⤢</button>

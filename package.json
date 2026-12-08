@@ -2,7 +2,7 @@
   "name": "spec-navigator",
   "displayName": "Spec Navigator — Exigences Word & PDF",
   "description": "Indexe les exigences de spécifications Word/PDF, compare deux versions (diff façon git) et navigue dans la traçabilité entre documents via un graphe.",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "publisher": "spec-navigator",
   "license": "MIT",
   "engines": {
@@ -120,6 +120,18 @@
         "icon": "$(search)"
       },
       {
+        "command": "specNav.filterByAttributes",
+        "title": "Filtrer par attributs…",
+        "category": "Spec",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "specNav.clearAttributeFilter",
+        "title": "Effacer le filtre par attributs",
+        "category": "Spec",
+        "icon": "$(filter-filled)"
+      },
+      {
         "command": "specNav.revealRequirement",
         "title": "Afficher l'exigence",
         "category": "Spec"
@@ -176,6 +188,10 @@
         {
           "command": "specNav.openOriginal",
           "when": "resourceScheme == specnav"
+        },
+        {
+          "command": "specNav.clearAttributeFilter",
+          "when": "specNav.attrFilterActive"
         }
       ],
       "view/title": [
@@ -183,6 +199,16 @@
           "command": "specNav.goToRequirement",
           "when": "view == specNav.tree",
           "group": "navigation@1"
+        },
+        {
+          "command": "specNav.filterByAttributes",
+          "when": "view == specNav.tree",
+          "group": "navigation@1.5"
+        },
+        {
+          "command": "specNav.clearAttributeFilter",
+          "when": "view == specNav.tree && specNav.attrFilterActive",
+          "group": "navigation@1.5"
         },
         {
           "command": "specNav.showGraph",

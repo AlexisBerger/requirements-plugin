@@ -9,7 +9,11 @@
   const saved = vscode.getState() || {};
   let DATA = { specs: [], nodes: [], edges: [] };
   let OUT = [], IN = [];                 // adjacence (indices de nœuds)
-  let STALE = new Set();                 // liens « a>b » citant une ancienne version de b
+  let STALE = new Set();
+  let FILTER = null;                     // Set des uid retenus par le filtre par attributs (null = aucun filtre)
+  let FILTER_EXPR = '';
+  /** Le nœud i passe-t-il le filtre par attributs ? (les références introuvables suivent leurs citants) */
+  const passes = i => !FILTER || DATA.nodes[i].s === -1 || FILTER.has(DATA.nodes[i].u);                 // liens « a>b » citant une ancienne version de b
   const pos = new Map();                 // clé → {x, y} conservée entre les reconstructions
   let hidden = new Set(saved.hidden || []);  // clés des documents masqués
   let mode = saved.mode || 'req';
@@ -69,6 +73,9 @@
     if (msg.type === 'data') {
       DATA = msg.data;
       indexing = msg.indexing;
+      FILTER = msg.filter ? new Set(msg.filter.uids) : null;
+      FILTER_EXPR = msg.filter ? msg.filter.expr : '';
+      renderFilterChip();
       if (saved.showUnresolved === undefined && msg.showUnresolved !== undefined) ui.showUnresolved.checked = msg.showUnresolved;
       OUT = DATA.nodes.map(() => []); IN = DATA.nodes.map(() => []);
       STALE = new Set();
@@ -98,12 +105,15 @@
     if (mode === 'doc') {
       DATA.specs.forEach((s, i) => {
         if (hidden.has(s.key)) return;
-        nodes.push({ key: 'doc:' + s.key, label: s.name.split(/[\\/]/).pop(), spec: i, r: 12 + Math.sqrt(s.n) * 2.2, count: s.n });
+        const n = FILTER ? DATA.nodes.filter(x => x.s === i && FILTER.has(x.u)).length : s.n;
+        if (FILTER && !n) return;
+        nodes.push({ key: 'doc:' + s.key, label: s.name.split(/[\\/]/).pop(), spec: i, r: 12 + Math.sqrt(n) * 2.2, count: n });
       });
       const has = new Set(nodes.map(n => n.key));
       const agg = new Map();
       let unresolved = 0;
       for (const [a, b] of DATA.edges) {
+        if (!passes(a) || !passes(b)) continue;
         const na = DATA.nodes[a], nb = DATA.nodes[b];
         if (nb.s === -1) { unresolved++; continue; }
         if (na.s === nb.s) continue;
@@ -118,12 +128,14 @@
       if (unresolved && ui.showUnresolved.checked) {
         nodes.push({ key: 'doc:#unresolved', label: 'Introuvables', spec: -1, r: 10 + Math.sqrt(unresolved) * 2, count: unresolved, dangling: true });
         const per = new Map();
-        for (const [a, b] of DATA.edges) if (DATA.nodes[b].s === -1) per.set(DATA.nodes[a].s, (per.get(DATA.nodes[a].s) || 0) + 1);
+        for (const [a, b] of DATA.edges) if (DATA.nodes[b].s === -1 && passes(a)) per.set(DATA.nodes[a].s, (per.get(DATA.nodes[a].s) || 0) + 1);
         for (const [s, w] of per) if (has.has('doc:' + DATA.specs[s].key)) edges.push({ s: 'doc:' + DATA.specs[s].key, t: 'doc:#unresolved', w, cross: true });
       }
     } else {
       let vis = new Set();
-      DATA.nodes.forEach((n, i) => { if (nodeVisibleBySpec(n)) vis.add(i); });
+      DATA.nodes.forEach((n, i) => { if (nodeVisibleBySpec(n) && passes(i)) vis.add(i); });
+      // Filtre actif : une référence introuvable n'est gardée que si une exigence retenue la cite
+      if (FILTER) for (const i of [...vis]) if (DATA.nodes[i].s === -1 && !IN[i].some(j => vis.has(j))) vis.delete(i);
       const selIdx = selected ? nodeIndex(selected) : -1;
       if (ui.focusMode.checked && selIdx >= 0) {
         const depth = Math.max(1, +ui.depth.value || 1), dir = ui.direction.value;
@@ -536,6 +548,14 @@
   }
   ui.labels.addEventListener('change', () => { persist(); draw(); });
   $('fit').addEventListener('click', fit);
+  $('filterBtn').addEventListener('click', () => vscode.postMessage({ type: 'filterAttributes' }));
+  function renderFilterChip() {
+    const chip = $('filterChip');
+    chip.hidden = !FILTER;
+    if (!FILTER) return;
+    chip.innerHTML = `<span class="chip-text" title="${esc(FILTER_EXPR)}">${esc(FILTER_EXPR)}</span> <span class="muted">(${FILTER.size})</span> <a href="#" id="clearFilter" title="Effacer le filtre">✕</a>`;
+    $('clearFilter').addEventListener('click', e => { e.preventDefault(); vscode.postMessage({ type: 'clearFilter' }); });
+  }
   $('relayout').addEventListener('click', () => { for (const n of sim.nodes) pos.delete(n.key); needsFit = true; rebuild(false); });
   ui.search.addEventListener('keydown', ev => {
     if (ev.key !== 'Enter') return;
@@ -606,7 +626,7 @@
   function updateStatus() {
     const nReq = DATA.nodes.filter(n => n.s >= 0).length;
     const nDangling = DATA.nodes.length - nReq;
-    ui.status.textContent = `${sim.nodes.length} nœud(s) affiché(s) · ${nReq} exigence(s) · ${DATA.edges.length} lien(s) · ${DATA.specs.length} document(s)` +
+    ui.status.textContent = (FILTER ? `Filtre : ${FILTER_EXPR} · ` : '') + `${sim.nodes.length} nœud(s) affiché(s) · ${nReq} exigence(s) · ${DATA.edges.length} lien(s) · ${DATA.specs.length} document(s)` +
       (nDangling ? ` · ${nDangling} référence(s) introuvable(s)` : '') + (indexing ? ' · indexation…' : '');
   }
 

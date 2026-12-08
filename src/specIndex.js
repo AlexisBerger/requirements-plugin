@@ -5,6 +5,7 @@ const vscode = require('vscode');
 const path = require('path');
 const { SpecModel } = require('./core/model');
 const { suspiciousPatterns } = require('./core/fileOverrides');
+const { parseFilter, matchesFilter } = require('./core/attrFilter');
 const { parseRequirements } = require('./core/parser');
 const { extractText, SUPPORTED_EXT } = require('./extract');
 const { setting, coreOptions, PARSE_KEYS } = require('./config');
@@ -36,6 +37,12 @@ class SpecIndex {
     this.watcher = undefined;
     /** @type {Map<string, NodeJS.Timeout>} */
     this.pending = new Map();
+    /** @type {import('./core/attrFilter').Filter | null} Filtre par attributs actif (arbre, graphe, « Aller à… ») */
+    this.attrFilter = null;
+    try {
+      const saved = /** @type {string} */ (context.workspaceState.get('specNav.attrFilter', ''));
+      if (saved) this.attrFilter = parseFilter(saved);
+    } catch { /* filtre enregistré invalide : ignoré */ }
     /** @type {Map<string, Spec>} Documents analysés hors index (comparaisons) */
     this.standalone = new Map();
     this.vendorDir = path.join(context.extensionPath, 'vendor', 'pdfjs');
@@ -91,6 +98,21 @@ class SpecIndex {
       if (a === 'Écrire les regex par défaut') vscode.commands.executeCommand('specNav.writeDefaultRegexes');
       if (a === 'Ouvrir settings.json') vscode.commands.executeCommand(vscode.workspace.workspaceFolders?.length ? 'workbench.action.openWorkspaceSettingsFile' : 'workbench.action.openSettingsJson');
     });
+  }
+
+  /** Définit (ou efface, expr vide) le filtre par attributs ; lève une erreur si l'expression est invalide. */
+  async setAttrFilter(/** @type {string} */ expr) {
+    const f = parseFilter(expr);
+    this.attrFilter = f.conditions.length ? f : null;
+    await this.context.workspaceState.update('specNav.attrFilter', this.attrFilter ? this.attrFilter.expr : '');
+    vscode.commands.executeCommand('setContext', 'specNav.attrFilterActive', !!this.attrFilter);
+    this._onDidChange.fire();
+  }
+
+  /** L'exigence passe-t-elle le filtre par attributs actif ? */
+  passes(/** @type {import('./core/parser').Requirement} */ r) {
+    if (!this.attrFilter) return true;
+    return matchesFilter(r, this.attrFilter, this.model.specs.get(/** @type {string} */ (r.specKey))?.name || '');
   }
 
   get externalFiles() {

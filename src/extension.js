@@ -10,6 +10,7 @@ const { GraphPanel } = require('./ui/graphPanel');
 const { DiffPanel, registerDiffContentProvider } = require('./ui/diffPanel');
 const { setting } = require('./config');
 const { SETTINGS } = require('./configSchema');
+const { parseFilter, attributeInventory, quoteValue } = require('./core/attrFilter');
 const { specFamily } = require('./core/model');
 
 /**
@@ -39,7 +40,9 @@ function activate(context) {
   index.onDidChange(() => {
     const n = index.model.allRequirements().length;
     const docs = [...index.model.specs.values()].filter(s => !s.error).length;
-    treeView.message = index.indexing ? 'Indexation des spécifications…' : undefined;
+    const kept = index.attrFilter ? index.model.allRequirements().filter(r => index.passes(r)).length : 0;
+    treeView.message = index.indexing ? 'Indexation des spécifications…'
+      : index.attrFilter ? `Filtre : ${index.attrFilter.expr} — ${kept} exigence(s) sur ${n}` : undefined;
     treeView.description = docs ? `${n} exigence(s) · ${docs} doc.` : undefined;
     status.text = index.indexing ? '$(sync~spin) Exigences' : `$(checklist) ${n}`;
     if (n || index.indexing) status.show(); else status.hide();
@@ -250,11 +253,12 @@ function activate(context) {
     const items = [];
     for (const s of index.model.specs.values()) {
       for (const r of s.requirements) {
+        if (!index.passes(r)) continue;
         items.push({ label: r.version ? `${r.id}/${r.version}` : r.id, description: r.title, detail: `${s.name} — ${r.text.replace(/\s+/g, ' ').slice(0, 160)}`, req: r });
       }
     }
     if (!items.length) { vscode.window.showInformationMessage('Aucune exigence indexée.'); return; }
-    const pick = await vscode.window.showQuickPick(items, { title: `Aller à une exigence (${items.length})`, placeHolder: 'Identifiant, titre ou texte…', matchOnDescription: true, matchOnDetail: true });
+    const pick = await vscode.window.showQuickPick(items, { title: `Aller à une exigence (${items.length})${index.attrFilter ? ` — filtre : ${index.attrFilter.expr}` : ''}`, placeHolder: 'Identifiant, titre ou texte…', matchOnDescription: true, matchOnDetail: true });
     if (pick) await revealRequirement(index, pick.req, { preview: false });
   });
 
@@ -279,11 +283,75 @@ function activate(context) {
     vscode.window.showInformationMessage(`Regex par défaut écrites (${KEYS.length} paramètres) : modifiez-les à partir de là, en gardant les « \\ » doublés.`);
   });
 
+  // --- Filtre par attributs ------------------------------------------------------
+  /** Saisie libre d'une expression de filtre, validée à la frappe. */
+  async function editFilterExpression(/** @type {string} */ initial) {
+    const expr = await vscode.window.showInputBox({
+      title: 'Filtrer les exigences par attributs',
+      value: initial,
+      placeHolder: 'Statut = Validé; Priorité != Basse; Description ~ capteur',
+      prompt: 'Conditions séparées par « ; ». Opérateurs : =  !=  ~ (contient)  !~  >  >=  <  <=  ; « Clé » seule = présent, « !Clé » = absent ; « a | b » = l\'une des valeurs. Champs : id, version, titre, texte, note, document.',
+      validateInput: v => { try { parseFilter(v); return undefined; } catch (e) { return /** @type {Error} */ (e).message; } }
+    });
+    return expr;
+  }
+
+  cmd('specNav.filterByAttributes', async () => {
+    await index.ready;
+    const inv = attributeInventory(index.model.allRequirements());
+    const current = index.attrFilter?.expr || '';
+    /** @type {(vscode.QuickPickItem & { act?: string, key?: string })[]} */
+    const items = [
+      { label: '$(edit) Saisir une expression…', description: current ? `actuelle : ${current}` : 'ex. Statut = Validé; Priorité != Basse', act: 'edit' },
+      ...(current ? [{ label: '$(clear-all) Effacer le filtre', description: current, act: 'clear' }] : []),
+      { label: 'Attributs', kind: vscode.QuickPickItemKind.Separator },
+      ...inv.map(k => ({
+        label: `$(symbol-field) ${k.key}`, key: k.key,
+        description: `${k.count} exigence(s) · ${k.values.length} valeur(s)`,
+        detail: k.values.slice(0, 6).map(v => `${v.value.length > 30 ? v.value.slice(0, 30) + '…' : v.value} (${v.count})`).join(' · ')
+      }))
+    ];
+    const pick = await vscode.window.showQuickPick(items, { title: `Filtrer par attributs${current ? ` — filtre actuel : ${current}` : ''}`, placeHolder: 'Choisissez un attribut, ou saisissez une expression', matchOnDetail: true });
+    if (!pick) return;
+    if (pick.act === 'clear') return index.setAttrFilter('');
+    if (pick.act === 'edit') {
+      const expr = await editFilterExpression(current);
+      if (expr !== undefined) await index.setAttrFilter(expr);
+      return;
+    }
+    const k = /** @type {any} */ (inv.find(x => x.key === pick.key));
+    /** @type {(vscode.QuickPickItem & { cond?: string })[]} */
+    const values = [
+      { label: '$(check) (attribut présent)', cond: quoteValue(k.key), description: `${k.count} exigence(s)` },
+      { label: '$(circle-slash) (attribut absent)', cond: '!' + quoteValue(k.key) },
+      { label: 'Valeurs', kind: vscode.QuickPickItemKind.Separator },
+      ...k.values.map((/** @type {any} */ v) => ({ label: v.value.length > 80 ? v.value.slice(0, 80) + '…' : v.value, description: `${v.count} exigence(s)`, value: v.value }))
+    ];
+    const chosen = await vscode.window.showQuickPick(values, { title: `${k.key} : valeur(s) à retenir`, canPickMany: true, placeHolder: 'Cochez une ou plusieurs valeurs (OU), ou présent / absent' });
+    if (!chosen || !chosen.length) return;
+    const special = chosen.find(c => c.cond);
+    const cond = special ? /** @type {string} */ (special.cond)
+      : `${quoteValue(k.key)} = ${chosen.map(c => quoteValue(/** @type {any} */ (c).value)).join(' | ')}`;
+    let expr = cond;
+    if (current) {
+      const how = await vscode.window.showQuickPick([
+        { label: '$(add) Ajouter au filtre actuel (ET)', description: `${current}; ${cond}`, v: `${current}; ${cond}` },
+        { label: '$(replace) Remplacer le filtre actuel', description: cond, v: cond }
+      ], { title: 'Filtre par attributs' });
+      if (!how) return;
+      expr = how.v;
+    }
+    await index.setAttrFilter(expr);
+  });
+
+  cmd('specNav.clearAttributeFilter', () => index.setAttrFilter(''));
+
   cmd('specNav.openSettings', () => vscode.commands.executeCommand('workbench.action.openSettings', 'specNav.'));
   cmd('specNav.showLog', () => log.show());
 
   // --- Démarrage ------------------------------------------------------------------
   index.watch();
+  vscode.commands.executeCommand('setContext', 'specNav.attrFilterActive', !!index.attrFilter);
   if (setting('files.indexOnStartup')) index.refresh();
 
   return { index };

@@ -33,6 +33,8 @@ class SpecTreeProvider {
     const m = this.model;
     if (!node) {
       return [...m.specs.values()]
+        // Filtre par attributs actif : seuls les documents ayant au moins une exigence retenue
+        .filter(s => !this.index.attrFilter || s.requirements.some(r => this.index.passes(r)))
         .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
         .map(s => ({ kind: 'spec', key: s.key }));
     }
@@ -41,7 +43,7 @@ class SpecTreeProvider {
       if (!s) return [];
       /** @type {Node[]} */
       const issues = s.issues.filter(i => i.severity === 'error' || i.code === 'missing-end').map((_, i) => ({ kind: 'issue', key: s.key, i }));
-      return [...issues, ...s.requirements.map(r => /** @type {Node} */ ({ kind: 'req', uid: /** @type {string} */ (r.uid) }))];
+      return [...(this.index.attrFilter ? [] : issues), ...s.requirements.filter(r => this.index.passes(r)).map(r => /** @type {Node} */ ({ kind: 'req', uid: /** @type {string} */ (r.uid) }))];
     }
     if (node.kind === 'req') {
       const r = m.byUid.get(node.uid);
@@ -87,7 +89,8 @@ class SpecTreeProvider {
           item.iconPath = new vscode.ThemeIcon('error', new vscode.ThemeColor('errorForeground'));
           item.tooltip = s.error;
         } else {
-          item.description = `${s.requirements.length} exigence(s)${warn ? ` · ${warn} ⚠` : ''}${s.external ? ' · externe' : ''}`;
+          const kept = this.index.attrFilter ? s.requirements.filter(r => this.index.passes(r)).length : -1;
+          item.description = `${kept >= 0 ? `${kept}/` : ''}${s.requirements.length} exigence(s)${warn ? ` · ${warn} ⚠` : ''}${s.external ? ' · externe' : ''}`;
           item.iconPath = new vscode.ThemeIcon(/\.pdf$/i.test(s.path) ? 'file-pdf' : 'file-text');
           item.tooltip = new vscode.MarkdownString(`**${s.name}**\n\n${s.path}\n\n${s.requirements.length} exigence(s), ${warn} avertissement(s)\n\n` +
             (s.rules?.length ? `Regex : ${s.rules.join(' + ')}` : 'Regex : paramètres globaux'));

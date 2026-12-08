@@ -150,6 +150,21 @@ Documents → exigences → attributs, **Références** (→) et **Citée par** 
 
 Le survol et F12 fonctionnent aussi dans le code source et le Markdown (`navigation.enableInAllFiles`) : pratique pour la traçabilité code → exigences.
 
+### Filtrer par attributs
+Bouton **⛃ Filtrer** de la vue *Spécifications* (ou commande **Spec : Filtrer par attributs…**) : un assistant liste les attributs présents dans vos documents avec leurs valeurs et le nombre d'exigences ; cochez une ou plusieurs valeurs, ou saisissez une expression. Le filtre s'applique à l'**arbre** (documents « 3/7 exigences »), au **graphe** (bouton *Filtrer…* et puce ✕ dans la barre d'outils), à **Aller à une exigence** et pré-remplit le champ de filtre du **rapport de comparaison**. Il est mémorisé par espace de travail.
+
+| Expression | Signification |
+|---|---|
+| `Statut = Validé` | égal (casse et accents ignorés) |
+| `Statut = Validé \| En revue` | l'une des valeurs |
+| `Priorité != Basse` | différent (vrai si l'attribut est absent) |
+| `Description ~ capteur` / `!~` | contient / ne contient pas |
+| `Version >= 2` | comparaison numérique ou de version (`>`, `>=`, `<`, `<=`) |
+| `Justification` / `!Justification` | attribut présent / absent |
+| `Statut = Validé; Priorité = Haute` | toutes les conditions (`;` ou `&&`) |
+
+Champs utilisables en plus des attributs : `id`, `version`, `titre`, `texte`, `note`, `document`. Dans le rapport de comparaison, une exigence est retenue si son ancienne **ou** sa nouvelle version satisfait le filtre ; les exports `.diff` et CSV en tiennent compte.
+
 ### Comparer deux versions
 - Explorateur : sélectionner deux fichiers → **Comparer les spécifications sélectionnées**, ou clic droit → **Comparer avec…** ;
 - ou commande **Spec : Comparer deux versions d'une spécification…**.
@@ -183,7 +198,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 39 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
+- `npm test` : 41 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

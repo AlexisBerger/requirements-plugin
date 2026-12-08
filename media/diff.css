@@ -96,3 +96,6 @@ table.diff tr.del mark, table.diff td.del mark { background: var(--vscode-diffEd
 .chip.vwarn.info { border-color: var(--vscode-descriptionForeground, #999); color: var(--vscode-descriptionForeground, #999); }
 button.chip.vwarn { font-size: 12px; padding: 1px 8px; }
 .check { gap: 6px; font-size: 12px; }
+#attrFilter { width: 340px; }
+.attr-filter { display: inline-flex; align-items: center; gap: 6px; }
+.attr-filter .error { color: var(--vscode-errorForeground, #f48771); font-size: 12px; }

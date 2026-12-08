@@ -58,3 +58,7 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 #details ul.refs a:not(.dangling) .swatch { border: none; }
 #details h2 .version { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--vscode-descriptionForeground, #999); }
 #details .note { white-space: pre-wrap; margin-top: 8px; padding: 6px 8px; border-left: 3px solid var(--vscode-editorInfo-foreground, #3794ff); background: var(--vscode-textBlockQuote-background, rgba(127,127,127,.1)); line-height: 1.4; }
+#filterChip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 10px; font-size: 12px; max-width: 320px;
+  border: 1px solid var(--vscode-focusBorder, #007fd4); }
+#filterChip[hidden] { display: none; }
+#filterChip .chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

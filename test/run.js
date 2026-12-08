@@ -446,6 +446,30 @@ test('regex par fichier : règles appliquées dans l\'ordre, validation', () => 
   assert.throws(() => SpecModel.validate({ ...DEFAULT_OPTIONS, fileOverrides: [{ endPattern: 'x' }] }), /doit définir « files »/);
 });
 
+test('filtre par attributs : syntaxe et évaluation', () => {
+  const { parseFilter, matchesFilter, attributeInventory } = require('../src/core/attrFilter');
+  const reqs = parseRequirements([
+    '[A-1/1] (Routage)', 'Texte capteur.', 'Note : provisoire', 'Priorité: Haute', 'Statut: Validé', '[ReqEnd]',
+    '[A-2/3] (Journal)', 'Texte.', 'Priorité: Basse', 'Statut: En revue', 'Justification: contrat', '[ReqEnd]',
+    '[A-3/2] (Autre)', 'Texte.', 'Priorite: haute', '[ReqEnd]'
+  ].join('\n')).requirements;
+  const ids = e => reqs.filter(r => matchesFilter(r, parseFilter(e), 'SRS.docx')).map(r => r.id).join(',');
+  assert.strictEqual(ids('Statut = Validé'), 'A-1');
+  assert.strictEqual(ids('statut=VALIDE | en revue'), 'A-1,A-2', 'casse, accents, alternatives');
+  assert.strictEqual(ids('Priorité != Basse'), 'A-1,A-3');
+  assert.strictEqual(ids('Justification'), 'A-2');
+  assert.strictEqual(ids('!Justification'), 'A-1,A-3');
+  assert.strictEqual(ids('version >= 2'), 'A-2,A-3');
+  assert.strictEqual(ids('texte ~ capteur; note ~ provisoire'), 'A-1');
+  assert.strictEqual(ids('Statut = Validé && Priorité = Basse'), '');
+  assert.strictEqual(ids('document ~ srs; id !~ A-1'), 'A-2,A-3');
+  assert.strictEqual(ids(''), 'A-1,A-2,A-3');
+  assert.throws(() => parseFilter('Priorité ='), /Valeur manquante/);
+  const inv = attributeInventory(reqs);
+  assert.deepStrictEqual(inv.map(k => [k.key, k.count]), [['Priorité', 3], ['Statut', 2], ['Justification', 1]]);
+  assert.deepStrictEqual(inv[0].values, [{ value: 'Haute', count: 2 }, { value: 'Basse', count: 1 }]);
+});
+
 // ------------------------------------------------------------------ extension (VS Code simulé)
 let ext, vs;
 test('extension : activation et indexation', async () => {
@@ -613,6 +637,64 @@ test('extension : regex sans « \\ » signalée, commande d\'écriture des regex
   assert.strictEqual(ext.index.model.allRequirements().length, 27);
 });
 
+test('extension : filtre par attributs (arbre, assistant, graphe, comparaison)', async () => {
+  const idx = ext.index, tree = vs.__state.treeViews[0].treeDataProvider;
+  // Assistant : attribut « Statut », valeur « En revue »
+  vs.__state.quickPick = (items, o) => {
+    if (/Filtrer par attributs/.test(o.title)) return items.find(i => i.key === 'Statut');
+    if (/Statut : valeur/.test(o.title)) return items.filter(i => i.value === 'En revue');
+    return items[0];
+  };
+  await vs.__state.commands.get('specNav.filterByAttributes')();
+  delete vs.__state.quickPick;
+  assert.strictEqual(idx.attrFilter.expr, 'Statut = En revue');
+  const kept = idx.model.allRequirements().filter(r => idx.passes(r)).map(r => r.id).sort();
+  assert.deepStrictEqual(kept, ['SDD-NAV-003', 'SRS-NAV-003', 'SYS-004']);
+  const roots = tree.getChildren();
+  assert.strictEqual(roots.length, 3, 'seuls les documents ayant des exigences retenues');
+  const sdd = roots.find(r => r.key.includes('SDD'));
+  assert.deepStrictEqual(tree.getChildren(sdd).map(n => idx.model.byUid.get(n.uid).id), ['SDD-NAV-003']);
+  assert.ok(/^1\/4 exigence/.test(tree.getTreeItem(sdd).description));
+  assert.ok(/Filtre : Statut = En revue — 3 exigence/.test(vs.__state.treeViews[0].message));
+  // Graphe : la liste des exigences retenues est transmise
+  const gp = vs.__state.panels.find(p => p.viewType === 'specNav.graph');
+  require('../src/ui/graphPanel').GraphPanel.current.sendData();
+  const last = gp.posted.filter(m => m.type === 'data').pop();
+  assert.strictEqual(last.filter.expr, 'Statut = En revue');
+  assert.strictEqual(last.filter.uids.length, 3);
+  // Saisie libre invalide refusée par la validation
+  vs.__state.inputBox = o => { assert.ok(/Valeur manquante/.test(o.validateInput('Statut ='))); return 'Priorité = Haute; Statut = Validé'; };
+  vs.__state.quickPick = items => items.find(i => i.act === 'edit');
+  await vs.__state.commands.get('specNav.filterByAttributes')();
+  delete vs.__state.quickPick; delete vs.__state.inputBox;
+  assert.strictEqual(idx.attrFilter.expr, 'Priorité = Haute; Statut = Validé');
+  // Comparaison : rapport initialisé avec le filtre, puis filtre propre au rapport
+  const a = vs.Uri.file(path.join(EX, 'SRS_Navigation_v1.0.docx')), b = vs.Uri.file(path.join(EX, 'SRS_Navigation_v2.0.docx'));
+  const n0 = vs.__state.panels.length;
+  await vs.__state.commands.get('specNav.compareSelected')(a, [a, b]);
+  const dp = vs.__state.panels[n0];
+  dp.receive({ type: 'ready' });
+  const data = dp.posted.find(m => m.type === 'data');
+  assert.strictEqual(data.attrFilter.expr, 'Priorité = Haute; Statut = Validé');
+  const idsOf = ix => ix.map(i => data.items[i].id);
+  assert.ok(!idsOf(data.attrFilter.indices).includes('SRS-NAV-006'), 'SRS-NAV-006 est de priorité basse');
+  dp.receive({ type: 'attrFilter', expr: 'Statut = Brouillon' });
+  await new Promise(r => setTimeout(r, 20));
+  const res = dp.posted.filter(m => m.type === 'attrFilterResult').pop();
+  assert.deepStrictEqual(idsOf(res.indices).sort(), ['SRS-NAV-006', 'SRS-NAV-008']);
+  dp.receive({ type: 'exportDiff' });
+  await new Promise(r => setTimeout(r, 50));
+  const d = vs.__state.opened.filter(x => x.languageId === 'diff').pop().getText();
+  assert.ok(/^# Filtre par attributs : Statut = Brouillon/m.test(d) && /SRS-NAV-008/.test(d) && !/SRS-NAV-001/.test(d));
+  dp.receive({ type: 'attrFilter', expr: 'Statut =' });
+  await new Promise(r => setTimeout(r, 20));
+  assert.ok(/Valeur manquante/.test(dp.posted.filter(m => m.type === 'attrFilterResult').pop().error));
+  // Effacement
+  await vs.__state.commands.get('specNav.clearAttributeFilter')();
+  assert.strictEqual(idx.attrFilter, null);
+  assert.strictEqual(tree.getChildren().length, 5);
+});
+
 test('extension : changement de regex → ré-analyse sans ré-extraction', async () => {
   const before = ext.index.model.allRequirements().length;
   vs.__state.config['specNav.requirement.startPattern'] = '^\\s*\\[(?<id>SYS-\\d+)(?:/(?<version>[^\\]]+))?\\]\\s*(?<title>.*)$';
@@ -633,7 +715,7 @@ test('extension : changement de regex → ré-analyse sans ré-extraction', asyn
       console.log(`  ✔ ${t.name}${typeof r === 'string' ? ` (${r})` : ''}`);
       ok++;
     } catch (e) {
-      console.log(`  ✘ ${t.name}\n    ${(e.stack || e).toString().split('\n').slice(0, 4).join('\n    ')}`);
+      console.log(`  ✘ ${t.name}\n    ${(e.stack || e).toString().split("\n").slice(0, 14).join("\n    ")}`);
       ko++;
     }
   }

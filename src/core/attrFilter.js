@@ -1,0 +1,143 @@
+// @ts-check
+'use strict';
+
+/**
+ * Filtre d'exigences par attributs.
+ *
+ * Syntaxe : conditions séparées par « ; » (toutes doivent être vraies) :
+ *   Statut = Validé            égalité (casse et accents ignorés)
+ *   Statut = Validé | En revue l'une des valeurs
+ *   Priorité != Basse          différent (vrai aussi si l'attribut est absent)
+ *   Description ~ capteur      contient
+ *   Description !~ provisoire  ne contient pas
+ *   Version >= 2               comparaison numérique / de version (>, >=, <, <=)
+ *   Justification              l'attribut est présent (et non vide)
+ *   !Justification             l'attribut est absent
+ * Champs spéciaux (si aucun attribut ne porte ce nom) : id, version, titre, texte, note, document.
+ */
+
+/** @typedef {import('./parser').Requirement} Requirement */
+/**
+ * @typedef {{ key: string, op: 'exists'|'absent'|'='|'!='|'~'|'!~'|'>'|'>='|'<'|'<=', values: string[] }} Condition
+ * @typedef {{ expr: string, conditions: Condition[] }} Filter
+ */
+
+/** Minuscules sans accents ni espaces superflus. */
+function fold(/** @type {string} */ s) {
+  return String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+const OPS = ['!=', '!~', '>=', '<=', '=', '~', '>', '<'];
+const SPECIAL = { id: 'id', identifiant: 'id', version: 'version', titre: 'title', title: 'title', texte: 'text', text: 'text', note: 'note', notes: 'note', document: 'document', doc: 'document' };
+
+/**
+ * Analyse une expression de filtre.
+ * @param {string} expr
+ * @returns {Filter} lève une erreur explicite si l'expression est invalide
+ */
+function parseFilter(expr) {
+  /** @type {Condition[]} */ const conditions = [];
+  for (const raw of String(expr || '').split(/;|&&/)) {
+    const part = raw.trim();
+    if (!part) continue;
+    let found = null;
+    for (const op of OPS) {
+      const i = part.indexOf(op);
+      if (i > 0 && (found === null || i < found.i)) found = { op, i };
+    }
+    if (!found) {
+      const neg = part.startsWith('!');
+      const key = part.replace(/^!\s*/, '').trim();
+      if (!key) throw new Error(`Condition vide : « ${part} »`);
+      conditions.push({ key, op: neg ? 'absent' : 'exists', values: [] });
+      continue;
+    }
+    const key = part.slice(0, found.i).trim();
+    const values = part.slice(found.i + found.op.length).split('|').map(v => v.trim()).filter(Boolean);
+    if (!key) throw new Error(`Attribut manquant avant « ${found.op} » : « ${part} »`);
+    if (!values.length) throw new Error(`Valeur manquante après « ${found.op} » : « ${part} »`);
+    conditions.push({ key, op: /** @type {Condition['op']} */ (found.op), values });
+  }
+  return { expr: String(expr || '').trim(), conditions };
+}
+
+/** Valeurs d'un champ pour une exigence (attribut du même nom, sinon champ spécial). */
+function fieldValues(/** @type {Requirement} */ r, /** @type {string} */ key, /** @type {string} */ docName = '') {
+  const k = fold(key);
+  const attrs = r.attributes.filter(a => fold(a.key) === k).map(a => a.value);
+  if (attrs.length) return attrs;
+  switch (SPECIAL[k]) {
+    case 'id': return [r.id];
+    case 'version': return r.version ? [r.version] : [];
+    case 'title': return r.title ? [r.title] : [];
+    case 'text': return r.text ? [r.text] : [];
+    case 'note': return (r.notes || []).map(n => n.text);
+    case 'document': return docName ? [docName] : [];
+  }
+  return [];
+}
+
+function compare(/** @type {string} */ a, /** @type {string} */ b) {
+  const na = Number(String(a).replace(',', '.')), nb = Number(String(b).replace(',', '.'));
+  if (!Number.isNaN(na) && !Number.isNaN(nb) && String(a).trim() && String(b).trim()) return na - nb;
+  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+}
+
+/**
+ * L'exigence satisfait-elle le filtre ?
+ * @param {Requirement} r @param {Filter | null | undefined} filter @param {string} [docName] nom du document (champ « document »)
+ */
+function matchesFilter(r, filter, docName = '') {
+  if (!filter || !filter.conditions.length) return true;
+  return filter.conditions.every(c => {
+    const vals = fieldValues(r, c.key, docName).filter(v => String(v).trim() !== '');
+    const fv = vals.map(fold), want = c.values.map(fold);
+    switch (c.op) {
+      case 'exists': return vals.length > 0;
+      case 'absent': return vals.length === 0;
+      case '=': return fv.some(v => want.includes(v));
+      case '!=': return !fv.some(v => want.includes(v));
+      case '~': return fv.some(v => want.some(w => v.includes(w)));
+      case '!~': return !fv.some(v => want.some(w => v.includes(w)));
+      default: return vals.some(v => c.values.some(w => {
+        const d = compare(v, w);
+        return c.op === '>' ? d > 0 : c.op === '>=' ? d >= 0 : c.op === '<' ? d < 0 : d <= 0;
+      }));
+    }
+  });
+}
+
+/**
+ * Inventaire des attributs : clé → valeurs distinctes avec leur nombre d'exigences (pour l'assistant).
+ * @param {Requirement[]} reqs
+ * @returns {{ key: string, count: number, values: { value: string, count: number }[] }[]}
+ */
+function attributeInventory(reqs) {
+  /** @type {Map<string, { key: string, reqs: Set<Requirement>, values: Map<string, { value: string, reqs: Set<Requirement> }> }>} */
+  const keys = new Map();
+  for (const r of reqs) {
+    for (const a of r.attributes) {
+      const k = fold(a.key);
+      if (!keys.has(k)) keys.set(k, { key: a.key, reqs: new Set(), values: new Map() });
+      const e = /** @type {any} */ (keys.get(k));
+      e.reqs.add(r);
+      const v = a.value.replace(/\s+/g, ' ').trim();
+      const fv = fold(v);
+      if (!e.values.has(fv)) e.values.set(fv, { value: v, reqs: new Set() });
+      e.values.get(fv).reqs.add(r);
+    }
+  }
+  return [...keys.values()]
+    .map(e => ({
+      key: e.key, count: e.reqs.size,
+      values: [...e.values.values()].map(v => ({ value: v.value, count: v.reqs.size })).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value))
+    }))
+    .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
+}
+
+/** Échappe une valeur pour l'insérer dans une expression (« ; » et « | » sont des séparateurs). */
+function quoteValue(/** @type {string} */ v) {
+  return v.replace(/[;|]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+module.exports = { parseFilter, matchesFilter, attributeInventory, fieldValues, fold, quoteValue };

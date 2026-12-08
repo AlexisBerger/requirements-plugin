@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.7.0
+- **Filtre par attributs** (`Statut = Validé; Priorité != Basse`, opérateurs `=` `!=` `~` `!~` `>` `>=` `<` `<=`, présence / absence, alternatives `a | b`, champs `id`, `version`, `titre`, `texte`, `note`, `document`) : assistant listant attributs et valeurs, appliqué à l'arbre, au graphe, à « Aller à une exigence » et au rapport de comparaison (avec ses exports). Mémorisé par espace de travail.
+
 ## 1.6.0
 - **En-tête strict par défaut** `[<id>/<version>] (<titre>)` : version obligatoire, titre entre parenthèses, rien d'autre sur la ligne. Un texte comme `[Text-test].` n'est plus pris pour un en-tête. L'ancien format `[id] Titre` n'est plus reconnu par défaut (regex de compatibilité dans le README).
 - Nouvelle commande **Spec : Écrire les regex par défaut dans les paramètres** : écrit les regex dans `settings.json` avec les `\` correctement doublés.

@@ -8,10 +8,13 @@
   let filters = null;              // statuts affichés
   let showMoved = saved.showMoved ?? true;
   let onlyVersionWarnings = false;
+  // Filtre par attributs (évalué par l'extension) : indices retenus, ou null
+  let attrIdx = null, attrExpr = '', attrError = '';
   // Case « Seulement les exigences ayant changé de version »
   let onlyVersionChanged = !!saved.onlyVersionChanged;
   /** Modifiée / renommée sans changement de numéro de version : ignorée quand la case est cochée. */
-  const ignoredBySameVersion = it => onlyVersionChanged && (it.status === 'modified' || it.status === 'renamed') && !it.versionChanged;
+  const ignoredByAttr = it => !!attrIdx && !attrIdx.has(D.items.indexOf(it));
+  const ignoredBySameVersion = it => ignoredByAttr(it) || onlyVersionChanged && (it.status === 'modified' || it.status === 'renamed') && !it.versionChanged;
   /** Statut pris en compte : une exigence ignorée compte comme inchangée. */
   const statusOf = it => ignoredBySameVersion(it) ? 'unchanged' : it.status;
   let layout = saved.layout || 'unified';
@@ -24,8 +27,17 @@
   const ORDER = ['added', 'modified', 'removed', 'renamed', 'unchanged'];
 
   window.addEventListener('message', e => {
+    if (e.data.type === 'attrFilterResult') {
+      attrIdx = e.data.indices ? new Set(e.data.indices) : null; attrError = e.data.error || '';
+      const focused = document.activeElement && document.activeElement.id === 'attrFilter';
+      const pos = focused ? document.activeElement.selectionStart : 0;
+      render();
+      if (focused) { const f = document.getElementById('attrFilter'); f.focus(); f.setSelectionRange(pos, pos); }
+      return;
+    }
     if (e.data.type !== 'data') return;
     D = e.data;
+    if (D.attrFilter) { attrExpr = D.attrFilter.expr || ''; attrIdx = D.attrFilter.indices ? new Set(D.attrFilter.indices) : null; attrError = D.attrFilter.error || ''; }
     if (!filters) filters = new Set(saved.filters || ORDER.filter(s => s !== 'unchanged' || D.showUnchanged));
     render();
   });
@@ -36,7 +48,7 @@
   function persist() { vscode.setState({ filters: [...filters], showMoved, layout, onlyVersionChanged }); }
 
   const isVersionAlert = it => !!it.versionWarning && it.versionWarning !== 'bumped-unchanged';
-  const visible = it => (!onlyVersionWarnings || isVersionAlert(it)) &&
+  const visible = it => !ignoredByAttr(it) && (!onlyVersionWarnings || isVersionAlert(it)) &&
     (filters.has(statusOf(it)) || (showMoved && it.moved && !ignoredBySameVersion(it)) || (onlyVersionWarnings && isVersionAlert(it))) &&
     (!query || (it.id + ' ' + (it.oldId || '') + ' ' + it.title + ' ' + it.rows.map(r => r.text).join(' ')).toLowerCase().includes(query));
 
@@ -113,11 +125,12 @@
     if (!D) return;
     // Compteurs recalculés selon la case « seulement les exigences ayant changé de version »
     const s = { ...D.stats, added: 0, removed: 0, modified: 0, renamed: 0, unchanged: 0, moved: 0 };
-    for (const it of D.items) { s[statusOf(it)]++; if (it.moved && !ignoredBySameVersion(it)) s.moved++; }
-    const ignored = D.items.filter(ignoredBySameVersion).length;
+    for (const it of D.items) { if (ignoredByAttr(it)) continue; s[statusOf(it)]++; if (it.moved && !ignoredBySameVersion(it)) s.moved++; }
+    const ignored = D.items.filter(it => !ignoredByAttr(it) && ignoredBySameVersion(it)).length;
+    const outOfFilter = D.items.filter(ignoredByAttr).length;
     const shown = D.items.map((it, i) => [it, i]).filter(([it]) => visible(it));
     const chip = st => `<button class="chip filter ${st}${filters.has(st) ? ' on' : ''}" data-filter="${st}"><span class="badge ${st}">${LETTER[st]}</span>${s[st]} ${PLURAL[st]}</button>`;
-    const changed = D.items.filter(it => statusOf(it) !== 'unchanged');
+    const changed = D.items.filter(it => !ignoredByAttr(it) && statusOf(it) !== 'unchanged');
     const scroll = document.getElementById('list')?.scrollTop || 0;
     app.innerHTML = `
       <header class="top">
@@ -133,6 +146,11 @@
           ${s.versionWarnings ? `<button class="chip filter vwarn${onlyVersionWarnings ? ' on' : ''}" data-filter="vwarn" title="N'afficher que les exigences dont le numéro de version est incohérent avec les changements">⚠ ${s.versionWarnings} incohérence(s) de version</button>` : ''}
         </div>
         <div class="row">
+          <span class="attr-filter">
+            <input type="search" id="attrFilter" placeholder="Filtrer par attributs : Statut = Validé; Priorité != Basse" value="${esc(attrExpr)}"
+              title="Conditions séparées par « ; ». Opérateurs : =  !=  ~ (contient)  !~  >  >=  <  <= ; « Clé » seule = présent, « !Clé » = absent ; « a | b » = l'une des valeurs. Champs : id, version, titre, texte, note, document. Une exigence est retenue si son ancienne OU sa nouvelle version satisfait le filtre. Appliqué aussi aux exports .diff et CSV.">
+            ${attrError ? `<span class="error">${esc(attrError)}</span>` : attrIdx ? `<span class="muted">${D.items.length - outOfFilter} exigence(s) retenue(s)</span>` : ''}
+          </span>
           <label class="check" title="Ne tenir compte que des changements des exigences dont le numéro de version a changé (les ajouts et suppressions restent affichés). Les exigences modifiées sans changement de version sont comptées comme inchangées, y compris dans les exports .diff et CSV.">
             <input type="checkbox" id="onlyVersionChanged" ${onlyVersionChanged ? 'checked' : ''}> Seulement les exigences ayant changé de version
             ${onlyVersionChanged && ignored ? `<span class="muted">(${ignored} modification(s) sans changement de version ignorée(s))</span>` : ''}
@@ -198,6 +216,12 @@
       collapsed.clear(); D.items.forEach((_, i) => collapsed.add(i)); render();
     });
     document.getElementById('swap').addEventListener('click', () => vscode.postMessage({ type: 'swap' }));
+    let attrTimer = 0;
+    document.getElementById('attrFilter').addEventListener('input', ev => {
+      attrExpr = ev.target.value;
+      clearTimeout(attrTimer);
+      attrTimer = setTimeout(() => vscode.postMessage({ type: 'attrFilter', expr: attrExpr }), 250);
+    });
     document.getElementById('onlyVersionChanged').addEventListener('change', ev => {
       onlyVersionChanged = ev.target.checked; persist(); render();
     });

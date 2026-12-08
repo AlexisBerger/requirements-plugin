@@ -75,7 +75,7 @@ const vscode = {
   SymbolKind: { Key: 19, Property: 6 },
   DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
   OverviewRulerLane: { Left: 1 }, TextEditorRevealType: { InCenterIfOutsideViewport: 2 },
-  ProgressLocation: { Window: 10, Notification: 15 }, ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 }, StatusBarAlignment: { Left: 1 }, ViewColumn: { Active: -1, Beside: -2 },
+  ProgressLocation: { Window: 10, Notification: 15 }, QuickPickItemKind: { Separator: -1, Default: 0 }, ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 }, StatusBarAlignment: { Left: 1 }, ViewColumn: { Active: -1, Beside: -2 },
   workspace: {
     workspaceFolders: [{ uri: Uri.file(path.join(__dirname, '..', 'examples')), name: 'examples', index: 0 }],
     getConfiguration: () => config(),
@@ -115,8 +115,9 @@ const vscode = {
     onDidChangeVisibleTextEditors: sub, onDidChangeTextEditorSelection: sub,
     createTreeView: (id, o) => { const tv = { id, ...o, visible: false, reveal: async () => {}, dispose() {} }; state.treeViews.push(tv); return tv; },
     createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }),
-    showQuickPick: async items => (state.quickPick ? state.quickPick(items) : items[0]),
+    showQuickPick: async (items, o) => (state.quickPick ? state.quickPick(items, o) : items[0]),
     showOpenDialog: async () => undefined,
+    showInputBox: async o => (state.inputBox ? state.inputBox(o) : undefined),
     showSaveDialog: async () => undefined,
     createWebviewPanel: (viewType, title) => {
       const recv = new EventEmitter();
