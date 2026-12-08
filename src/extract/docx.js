@@ -82,6 +82,12 @@ function documentXmlToText(xml) {
           const row = t.row; t.row = null;
           const target = sink();
           if (row.length === 1) target.push(...row[0]);
+          else if (row.length === 2) {
+            // Tableau clé / valeur : « clé | 1re ligne de la valeur », puis une ligne par paragraphe de la valeur
+            const key = row[0].map(x => x.trim()).filter(Boolean).join(' ');
+            const val = row[1].map(x => x.trim()).filter(Boolean);
+            target.push(`${key} | ${val[0] ?? ''}`.trimEnd(), ...val.slice(1));
+          }
           else target.push(row.map(c => c.map(x => x.trim()).filter(Boolean).join(' ')).join(' | '));
         }
         break;

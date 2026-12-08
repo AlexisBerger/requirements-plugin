@@ -126,6 +126,16 @@ async function pdfjsPages(buf, vendorDir) {
         const h = Math.hypot(c, d) || it.height || 10;
         if (it.str === '') { if (it.hasEOL && line) flush(); continue; }
         if (lastY !== null && Math.abs(y - lastY) > h * 0.5) flush();
+        // Blanc très large (certains PDF matérialisent l'écart entre deux cellules de tableau par un espace
+        // étiré) : séparateur de colonnes, rendu par une tabulation
+        if (/^\s+$/.test(it.str) && (it.width || 0) > h * 2) {
+          if (line.trim()) line = line.replace(/\s+$/, '') + '\t';
+          lastY = y; lastEnd = x + (it.width || 0);
+          if (it.hasEOL) flush();
+          continue;
+        }
+        // Grand écart horizontal (colonnes d'un tableau) : tabulation ; petit écart : espace
+        else if (lastEnd !== null && x - lastEnd > h * 2 && line.trim() && !/\t$/.test(line)) line = line.replace(/\s+$/, '') + '\t';
         else if (lastEnd !== null && x - lastEnd > h * 0.2 && !/\s$/.test(line) && !/^\s/.test(it.str)) line += ' ';
         if (!line) vy = vp.convertToViewportPoint(x, y)[1];
         line += it.str;
@@ -151,15 +161,21 @@ async function pdfjsToText(/** @type {Buffer} */ buf, /** @type {string} */ vend
 /** Extraction via l'outil pdftotext (poppler) s'il est installé. */
 function pdftotextToText(/** @type {string} */ file, exe = 'pdftotext') {
   return new Promise((resolve, reject) => {
-    execFile(exe || 'pdftotext', ['-enc', 'UTF-8', file, '-'], { maxBuffer: 256 * 1024 * 1024 }, (err, stdout) => {
+    execFile(exe || 'pdftotext', ['-enc', 'UTF-8', '-layout', file, '-'], { maxBuffer: 256 * 1024 * 1024 }, (err, stdout) => {
       if (err) reject(new Error(`pdftotext : ${err.message}`)); else resolve(stdout);
     });
   });
 }
 
-/** Texte pdftotext → pages (sans positions ; sauts de page « \f »). */
+/**
+ * Texte pdftotext (mode -layout, qui conserve les colonnes des tableaux) → pages sans positions.
+ * Les grands blancs (3 espaces ou plus) entre deux textes deviennent une tabulation (séparateur de colonnes),
+ * l'indentation de début de ligne est retirée.
+ */
 function textToPages(/** @type {string} */ text) {
-  return text.replace(/\r\n?/g, '\n').split('\f').map(p => ({ lines: p.split('\n').map(t => ({ text: t })) }));
+  return text.replace(/\r\n?/g, '\n').split('\f').map(p => ({
+    lines: p.split('\n').map(t => ({ text: t.replace(/^\s+/, '').replace(/(\S) {3,}(?=\S)/g, '$1\t').replace(/\s+$/, '') }))
+  }));
 }
 
 /**

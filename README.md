@@ -51,28 +51,18 @@ L'en-tête est **strict** : version obligatoire, titre entre parenthèses (ou ab
 - Désactivable avec `specNav.references.checkReferenceVersions` ; gravité réglable avec `specNav.diagnostics.staleReferences`.
 
 Les attributs sont reconnus :
-- en fin d'exigence, sous la forme `<clé>: <texte>` (clé de 1 à 4 mots). **Le texte peut s'étendre sur plusieurs lignes** : toute ligne qui n'est pas un nouvel attribut prolonge le précédent, et le texte peut commencer à la ligne suivante :
+- en fin d'exigence, sous la forme `<clé>: <texte>` (clé de 1 à 4 mots). **Le texte peut s'étendre sur plusieurs lignes** : toute ligne qui n'est pas un nouvel attribut prolonge le précédent (y compris une liste à puces, ou une ligne contenant `:` qui commence par une minuscule), et le texte peut commencer à la ligne suivante :
   ```
   Priorité: Haute
   Description: Le temps est mesuré
   depuis la mise sous tension.
-  Justification:
-  Exigence contractuelle, voir SYS-001/2.
+  Critère de validation:
+  mesure au banc, selon la règle suivante : 3 essais.
   [ReqEnd]
   ```
-- des **notes** `Note : <texte>`, elles aussi sur plusieurs lignes, distinctes des attributs (une exigence peut en avoir plusieurs) :
-  ```
-  [SYS-002/2] (Positionnement)
-  Le système doit déterminer sa position à 3 m près.
-  Note : la précision est mesurée en roulage,
-  hors tunnels et parkings souterrains.
-  Priorité: Haute
-  [ReqEnd]
-  ```
-  Une note s'étend jusqu'à la note ou l'attribut suivant. Format réglable avec `specNav.requirement.notePattern` (vide = pas de notes). Les notes apparaissent dans le survol, l'arbre (groupe *Notes*), le plan, le graphe et la comparaison (catégorie *notes*) ; les références qu'elles contiennent sont prises en compte.
-
+  Une ligne du type « Le système doit : » ou « Il faut : » reste du texte (phrase d'introduction, pas une clé). Les retours à la ligne manuels de Word (Maj+Entrée) sont respectés.
   Les attributs commencent à la première ligne `<clé>: <texte>` qui suit la première ligne du texte de l'exigence. Si votre texte contient des phrases avec `:` (« Remarque : … »), renseignez `specNav.requirement.attributeKeys` (ex. `["Priorité", "Statut", "Description"]`) : seules ces clés ouvriront alors un attribut ;
-- dans un **tableau Word à 2 colonnes** (rendu `clé | valeur`) ;
+- dans un **tableau à 2 colonnes** (clé | valeur), en Word comme en PDF ; une valeur sur plusieurs paragraphes garde ses lignes. Les tableaux de 3 colonnes ou plus restent du texte ;
 - après un marqueur `Attributs :` (tout ce qui suit est un attribut).
 
 Le dossier `examples/` contient 5 spécifications d'exemple (3 Word, 2 PDF) dont deux versions de la même SRS.
@@ -210,7 +200,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 43 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
+- `npm test` : 45 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

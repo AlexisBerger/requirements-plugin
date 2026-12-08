@@ -174,7 +174,10 @@ function finalize(cur, endLine, closed, lines, rx) {
   /** @type {{ value?: string, text?: string, lines: number[] } | null} */ let current = null;
   for (const { n, attrOk } of block) {
     const nt = noteMatch(lines[n], rx);
-    const a = nt === null && attrOk ? attrMatch(lines[n], rx) : null;
+    let a = nt === null && attrOk ? attrMatch(lines[n], rx) : null;
+    // Dans la valeur d'un attribut, une ligne « clé : … » dont la clé commence par une minuscule est la suite
+    // du texte (« selon la règle suivante : 3 essais »), pas un nouvel attribut
+    if (a && current && !rx.keys && /^[a-zà-ÿ]/.test(a.key)) a = null;
     if (nt !== null) {
       const note = { text: nt, line: n, lines: [n] };
       notes.push(note); current = note;
@@ -268,10 +271,19 @@ function attrMatch(line, rx) {
   const key = (group(m, 'key', 1) || '').trim();
   if (!key) return null;
   const value = (group(m, 'value', 2) || '').trim();
-  if (!value && key.split(/\s+/).length > 2) return null;
-  if (rx.keys && !rx.keys.has(key.toLowerCase())) return null;
+  if (rx.keys) return rx.keys.has(key.toLowerCase()) ? { key, value } : null;
+  // Séparateur « | » ou tabulation : seulement pour une ligne de tableau à 2 colonnes (pas 3 ou plus)
+  const sep = line.slice(line.indexOf(key) + key.length).replace(/^ +/, '')[0];
+  if ((sep === '|' && line.split(' | ').length > 2) || (sep === '\t' && line.split('\t').length > 2)) return null;
+  // Clé seule (« Critère de validation: », texte sur les lignes suivantes) : pas une phrase d'introduction
+  // (« Le système doit : », « Il faut : »)
+  if (!value && (key.split(/\s+/).length > 4 || SENTENCE_START.test(key) || MODAL.test(key))) return null;
   return { key, value };
 }
+
+/** Débuts de phrase et verbes qui signalent une phrase plutôt qu'une clé d'attribut. */
+const SENTENCE_START = /^(?:l[ea]s?|l['’]|une?|des|du|ce|cet|cette|ces|il|elle|ils|elles|on|nous|vous|si|lorsque|quand|the|a|an|it|this|these|if|when)\b/i;
+const MODAL = /\b(?:doit|doivent|devra|devront|peut|peuvent|pourra|faut|est|sont|shall|must|should|will|may|can|is|are)\b/i;
 
 /** « (Titre) » → « Titre » (seulement si les parenthèses entourent tout le titre). */
 function stripParens(/** @type {string} */ t) {

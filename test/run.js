@@ -87,6 +87,38 @@ test('attributs : texte sur plusieurs lignes', () => {
   assert.deepStrictEqual(r.occurrences.map(o => `${o.id}/${o.version}`), ['SYS-001/2']);
 });
 
+test('attributs sur plusieurs lignes : Word, tableau, PDF (PDF.js et pdftotext)', async () => {
+  const expected = [
+    ['MLA-001', [['Description', 'première ligne\ndeuxième ligne'], ['Statut', 'Validé']]],
+    ['MLA-002', [['Description', 'première ligne\ndeuxième ligne'], ['Statut', 'Validé']]],
+    ['MLA-003', [['Critère de validation', 'mesure au banc\nsur 3 essais'], ['Statut', 'Validé']]],
+    ['MLA-004', [['Description', 'le seuil est fixé\nselon la règle suivante : 3 essais'], ['Statut', 'Validé']]],
+    ['MLA-005', [['Description', 'première ligne\ndeuxième ligne'], ['Statut', 'Validé']]],
+    ['MLA-006', [['Critères', 'les conditions suivantes\n- condition A\n- condition B'], ['Statut', 'Validé']]],
+    ['MLA-007', [['Statut', 'Validé']]]
+  ];
+  const cases = [['attributes_multiline.docx', {}], ['attributes_multiline.pdf', { pdfEngine: 'pdfjs' }]];
+  try { require('child_process').execFileSync('pdftotext', ['-v'], { stdio: 'ignore' }); cases.push(['attributes_multiline.pdf', { pdfEngine: 'pdftotext' }]); } catch { /* absent */ }
+  for (const [f, o] of cases) {
+    const reqs = parseRequirements(await extractText(path.join(__dirname, 'fixtures', f), { vendorDir: VENDOR, ...o })).requirements;
+    assert.deepStrictEqual(reqs.map(r => [r.id, r.attributes.map(a => [a.key, a.value])]), expected, `${f} ${o.pdfEngine || ''}`);
+    assert.deepStrictEqual(reqs[6].textLines, ['Texte.', 'Le système doit :', '- démarrer', '- s\'arrêter'], `${f} ${o.pdfEngine || ''}`);
+  }
+});
+
+test('attributs : règles de reconnaissance', () => {
+  const P = t => parseRequirements('[R-1/1] (T)\nTexte.\n' + t + '\n[ReqEnd]').requirements[0];
+  // clé seule de 4 mots acceptée ; phrase d'introduction refusée
+  assert.deepStrictEqual(P('Méthode de vérification retenue:\nTest au banc').attributes.map(a => a.key), ['Méthode de vérification retenue']);
+  assert.deepStrictEqual(P('Il faut :\n- A\nStatut: Validé').attributes.map(a => a.key), ['Statut']);
+  assert.deepStrictEqual(P('The system shall:\n- A\nStatut: Validé').attributes.map(a => a.key), ['Statut']);
+  // suite de valeur commençant par une minuscule avec « : » ; nouvelle clé en majuscule
+  assert.deepStrictEqual(P('Description: a\nvoir aussi : b\nStatut: Validé').attributes.map(a => [a.key, a.value]), [['Description', 'a\nvoir aussi : b'], ['Statut', 'Validé']]);
+  // ligne de tableau à 3 colonnes : pas un attribut ; 2 colonnes (tabulation) : attribut
+  assert.deepStrictEqual(P('Mode\tValeur\tUnité\nStatut\tValidé').attributes.map(a => a.key), ['Statut']);
+  assert.ok(P('Mode\tValeur\tUnité\nStatut\tValidé').textLines.includes('Mode\tValeur\tUnité'));
+});
+
 test('attributs : liste de clés autorisées', () => {
   const t = '[R-1/1] (T)\nPremière ligne.\nRemarque : une phrase avec deux points.\nPriorité: Haute\n[ReqEnd]';
   assert.deepStrictEqual(parseRequirements(t).requirements[0].attributes.map(a => a.key), ['Remarque', 'Priorité']);

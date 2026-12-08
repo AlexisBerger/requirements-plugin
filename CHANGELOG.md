@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.8.1
+- **Attributs sur plusieurs lignes** : corrige 4 cas mal reconnus :
+  - clé seule de 3 ou 4 mots (`Critère de validation:` puis la valeur sur les lignes suivantes) ; une phrase d'introduction (« Le système doit : ») reste du texte ;
+  - ligne de suite contenant `:` (« selon la règle suivante : 3 essais ») : n'ouvre plus un nouvel attribut si elle commence par une minuscule ;
+  - tableau Word clé / valeur dont la valeur a plusieurs paragraphes : les lignes sont conservées ;
+  - même tableau dans un PDF : colonnes détectées (PDF.js : grand écart ou blanc étiré ; pdftotext : mode `-layout`), séparées par une tabulation. Les tableaux de 3 colonnes ou plus ne sont pas pris pour des attributs.
+
 ## 1.8.0
 - **Coloration du texte extrait selon le rôle** de chaque partie de l'exigence : identifiant, version, titre, marqueurs, clés / valeurs d'attributs (y compris sur plusieurs lignes), libellé / texte des notes, références (à jour, ancienne version, introuvable), texte hors exigence. 12 couleurs de thème `specNav.*` personnalisables (`workbench.colorCustomizations`) ; paramètre `specNav.display.highlight`.
 
