@@ -128,7 +128,7 @@ class SpecModel {
         for (const r of s.requirements) {
           const have = new Set(r.occurrences.map(o => `${o.line}:${o.col}`));
           r.occurrences = r.occurrences.filter(o => !o.known);
-          for (const n of [r.headerLine, ...r.textLineNumbers, ...r.attributes.flatMap(a => a.lines || [a.line])]) {
+          for (const n of [r.headerLine, ...r.textLineNumbers, ...r.attributes.flatMap(a => a.lines || [a.line]), ...(r.notes || []).flatMap(x => x.lines)]) {
             const line = s.lines[n];
             if (line === undefined) continue;
             known.lastIndex = 0;
@@ -275,7 +275,8 @@ class SpecModel {
         nodes.push({
           u: r.uid, id: r.id, v: r.version, t: r.title, s: specIndex.get(s.key),
           x: r.text.length > 700 ? r.text.slice(0, 700) + '…' : r.text,
-          a: r.attributes.map(a => [a.key, a.value])
+          a: r.attributes.map(a => [a.key, a.value]),
+          n: (r.notes || []).map(x => x.text)
         });
       }
     }

@@ -55,7 +55,18 @@ Les attributs sont reconnus :
   Exigence contractuelle, voir SYS-001/2.
   [ReqEnd]
   ```
-  Les attributs commencent à la première ligne `<clé>: <texte>` qui suit la première ligne du texte de l'exigence. Si votre texte contient des phrases avec `:` (« Note : … »), renseignez `specNav.requirement.attributeKeys` (ex. `["Priorité", "Statut", "Description"]`) : seules ces clés ouvriront alors un attribut ;
+- des **notes** `Note : <texte>`, elles aussi sur plusieurs lignes, distinctes des attributs (une exigence peut en avoir plusieurs) :
+  ```
+  [SYS-002/2] (Positionnement)
+  Le système doit déterminer sa position à 3 m près.
+  Note : la précision est mesurée en roulage,
+  hors tunnels et parkings souterrains.
+  Priorité: Haute
+  [ReqEnd]
+  ```
+  Une note s'étend jusqu'à la note ou l'attribut suivant. Format réglable avec `specNav.requirement.notePattern` (vide = pas de notes). Les notes apparaissent dans le survol, l'arbre (groupe *Notes*), le plan, le graphe et la comparaison (catégorie *notes*) ; les références qu'elles contiennent sont prises en compte.
+
+  Les attributs commencent à la première ligne `<clé>: <texte>` qui suit la première ligne du texte de l'exigence. Si votre texte contient des phrases avec `:` (« Remarque : … »), renseignez `specNav.requirement.attributeKeys` (ex. `["Priorité", "Statut", "Description"]`) : seules ces clés ouvriront alors un attribut ;
 - dans un **tableau Word à 2 colonnes** (rendu `clé | valeur`) ;
 - après un marqueur `Attributs :` (tout ce qui suit est un attribut).
 
@@ -164,7 +175,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 31 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
+- `npm test` : 33 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

@@ -2,6 +2,7 @@
 
 ## 1.3.0
 - **Attributs sur plusieurs lignes** au format `<clé>: <texte>` : les lignes suivantes prolongent la valeur, qui peut aussi commencer à la ligne suivante (`Description:` seul). Valeurs multi-lignes affichées dans le survol, le plan, l'arbre et le graphe ; références détectées dans toutes les lignes.
+- **Notes** `Note : <texte>` sur plusieurs lignes, distinctes des attributs (paramètre `specNav.requirement.notePattern`) : survol, arbre, plan, graphe, comparaison et export CSV.
 - Nouveau paramètre `specNav.requirement.attributeKeys` (clés autorisées, aussi utilisable dans `fileOverrides`).
 - `attributePattern` par défaut : séparateur `:` (plus `=`), clé de 1 à 4 mots ; `|` et tabulation restent acceptés pour les tableaux Word.
 

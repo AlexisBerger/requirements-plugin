@@ -196,6 +196,7 @@ function registerProviders(context, index) {
         }
         const text = r.text.length > 900 ? r.text.slice(0, 900) + '…' : r.text;
         if (text) md.appendMarkdown(text.split('\n').map(esc).join('  \n') + '\n\n');
+        for (const nt of r.notes || []) md.appendMarkdown('> $(note) **Note :** ' + nt.text.split('\n').map(esc).join('  \n> ') + '\n\n');
         if (r.attributes.length) {
           md.appendMarkdown('| Attribut | Valeur |\n|---|---|\n');
           for (const a of r.attributes) md.appendMarkdown(`| ${esc(a.key)} | ${a.value.split('\n').map(esc).join('<br>')} |\n`);
@@ -257,11 +258,16 @@ function registerProviders(context, index) {
         const end = Math.min(r.endLine, doc.lineCount - 1);
         const sym = new vscode.DocumentSymbol(r.version ? `${r.id}/${r.version}` : r.id, r.title, vscode.SymbolKind.Key,
           new vscode.Range(r.headerLine, 0, end, doc.lineAt(end).text.length), doc.lineAt(r.headerLine).range);
-        sym.children = r.attributes.map(a => {
+        sym.children = (r.notes || []).map(nt => {
+          const last = Math.min(nt.lines.slice(-1)[0], doc.lineCount - 1);
+          return new vscode.DocumentSymbol('Note', nt.text.replace(/\n/g, ' '), vscode.SymbolKind.String,
+            new vscode.Range(nt.line, 0, last, doc.lineAt(last).text.length), doc.lineAt(nt.line).range);
+        });
+        sym.children.push(...r.attributes.map(a => {
           const last = Math.min((a.lines || [a.line]).slice(-1)[0], doc.lineCount - 1);
           return new vscode.DocumentSymbol(a.key, a.value.replace(/\n/g, ' '), vscode.SymbolKind.Property,
             new vscode.Range(a.line, 0, last, doc.lineAt(last).text.length), doc.lineAt(a.line).range);
-        });
+        }));
         return sym;
       });
     }
@@ -323,6 +329,7 @@ function registerProviders(context, index) {
     }),
     end: vscode.window.createTextEditorDecorationType({ opacity: '0.55' }),
     attr: vscode.window.createTextEditorDecorationType({ fontStyle: 'italic', color: new vscode.ThemeColor('descriptionForeground') }),
+    note: vscode.window.createTextEditorDecorationType({ color: new vscode.ThemeColor('editorInfo.foreground'), fontStyle: 'italic' }),
     body: vscode.window.createTextEditorDecorationType({
       isWholeLine: true,
       borderWidth: '0 0 0 2px', borderStyle: 'solid',
@@ -339,13 +346,14 @@ function registerProviders(context, index) {
     const doc = ed.document;
     const line = (/** @type {number} */ n) => n < doc.lineCount ? doc.lineAt(n).range : null;
     /** @type {Record<string, vscode.Range[]>} */
-    const r = { header: [], end: [], attr: [], body: [], outside: [], ref: [] };
+    const r = { header: [], end: [], attr: [], note: [], body: [], outside: [], ref: [] };
     const inside = new Set();
     for (const q of spec.requirements) {
       const h = line(q.headerLine); if (h) r.header.push(h);
       for (let n = q.headerLine; n <= q.endLine; n++) { inside.add(n); const l = line(n); if (l) r.body.push(l); }
       if (q.closed) { const e = line(q.endLine); if (e) r.end.push(e); }
       for (const a of q.attributes) for (const n of a.lines || [a.line]) { const l = line(n); if (l) r.attr.push(l); }
+      for (const nt of q.notes || []) for (const n of nt.lines) { const l = line(n); if (l) r.note.push(l); }
       for (const o of q.occurrences) r.ref.push(new vscode.Range(o.line, o.col, o.line, o.col + o.len));
     }
     for (let n = 0; n < doc.lineCount; n++) if (!inside.has(n) && doc.lineAt(n).text.trim()) r.outside.push(doc.lineAt(n).range);

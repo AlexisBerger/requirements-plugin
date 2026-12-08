@@ -9,7 +9,8 @@ const path = require('path');
  * @typedef {import('./core/parser').Requirement} Requirement
  * @typedef {{ kind: 'spec', key: string }
  *   | { kind: 'req', uid: string }
- *   | { kind: 'group', uid: string, group: 'attrs'|'out'|'in' }
+ *   | { kind: 'group', uid: string, group: 'notes'|'attrs'|'out'|'in' }
+ *   | { kind: 'note', uid: string, i: number }
  *   | { kind: 'attr', uid: string, i: number }
  *   | { kind: 'ref', from: string, target?: string, id: string, dir: 'out'|'in' }
  *   | { kind: 'issue', key: string, i: number }} Node
@@ -46,6 +47,7 @@ class SpecTreeProvider {
       const r = m.byUid.get(node.uid);
       if (!r) return [];
       /** @type {Node[]} */ const out = [];
+      if (r.notes?.length) out.push({ kind: 'group', uid: node.uid, group: 'notes' });
       if (r.attributes.length) out.push({ kind: 'group', uid: node.uid, group: 'attrs' });
       if ((m.outgoing.get(node.uid) || []).length) out.push({ kind: 'group', uid: node.uid, group: 'out' });
       if ((m.incoming.get(node.uid) || []).length) out.push({ kind: 'group', uid: node.uid, group: 'in' });
@@ -54,6 +56,7 @@ class SpecTreeProvider {
     if (node.kind === 'group') {
       const r = m.byUid.get(node.uid);
       if (!r) return [];
+      if (node.group === 'notes') return (r.notes || []).map((_, i) => ({ kind: 'note', uid: node.uid, i }));
       if (node.group === 'attrs') return r.attributes.map((_, i) => ({ kind: 'attr', uid: node.uid, i }));
       if (node.group === 'out') {
         return (m.outgoing.get(node.uid) || []).flatMap(o => o.targets.length
@@ -107,7 +110,7 @@ class SpecTreeProvider {
       }
       case 'req': {
         const r = /** @type {Requirement} */ (m.byUid.get(node.uid));
-        const hasChildren = r.attributes.length || (m.outgoing.get(node.uid) || []).length || (m.incoming.get(node.uid) || []).length;
+        const hasChildren = r.attributes.length || r.notes?.length || (m.outgoing.get(node.uid) || []).length || (m.incoming.get(node.uid) || []).length;
         const item = new vscode.TreeItem(r.version ? `${r.id}/${r.version}` : r.id, hasChildren ? Collapsed : None);
         item.id = 'req:' + node.uid;
         item.description = r.title;
@@ -116,6 +119,7 @@ class SpecTreeProvider {
         const md = new vscode.MarkdownString();
         md.appendMarkdown(`**${r.id}**${r.version ? ` · version ${r.version}` : ''} — ${r.title}\n\n`);
         md.appendText(r.text.length > 600 ? r.text.slice(0, 600) + '…' : r.text);
+        for (const nt of r.notes || []) md.appendMarkdown('\n\n> **Note :** ').appendText(nt.text.replace(/\n/g, ' '));
         if (r.attributes.length) md.appendMarkdown('\n\n' + r.attributes.map(a => `- *${a.key}* : ${a.value.replace(/\n/g, '  \n  ')}`).join('\n'));
         item.tooltip = md;
         item.contextValue = 'req';
@@ -123,14 +127,21 @@ class SpecTreeProvider {
         return item;
       }
       case 'group': {
-        const label = { attrs: 'Attributs', out: 'Références', in: 'Citée par' }[node.group];
-        const n = node.group === 'attrs' ? m.byUid.get(node.uid)?.attributes.length
+        const label = { notes: 'Notes', attrs: 'Attributs', out: 'Références', in: 'Citée par' }[node.group];
+        const n = node.group === 'notes' ? m.byUid.get(node.uid)?.notes?.length : node.group === 'attrs' ? m.byUid.get(node.uid)?.attributes.length
           : node.group === 'out' ? (m.outgoing.get(node.uid) || []).length
             : new Set((m.incoming.get(node.uid) || []).map(x => x.uid)).size;
-        const item = new vscode.TreeItem(label, node.group === 'attrs' ? Collapsed : vscode.TreeItemCollapsibleState.Expanded);
+        const item = new vscode.TreeItem(label, node.group === 'attrs' || node.group === 'notes' ? Collapsed : vscode.TreeItemCollapsibleState.Expanded);
         item.id = `grp:${node.group}:${node.uid}`;
         item.description = String(n);
-        item.iconPath = new vscode.ThemeIcon(node.group === 'attrs' ? 'symbol-property' : node.group === 'out' ? 'arrow-right' : 'arrow-left');
+        item.iconPath = new vscode.ThemeIcon(node.group === 'notes' ? 'note' : node.group === 'attrs' ? 'symbol-property' : node.group === 'out' ? 'arrow-right' : 'arrow-left');
+        return item;
+      }
+      case 'note': {
+        const nt = /** @type {any} */ (m.byUid.get(node.uid)).notes[node.i];
+        const item = new vscode.TreeItem(nt.text.replace(/\n/g, ' ') || '(vide)', None);
+        item.tooltip = new vscode.MarkdownString().appendText(nt.text);
+        item.iconPath = new vscode.ThemeIcon('note');
         return item;
       }
       case 'attr': {
@@ -176,6 +187,7 @@ class SpecTreeProvider {
     }
     if (node.kind === 'group') return { kind: 'req', uid: node.uid };
     if (node.kind === 'attr') return { kind: 'group', uid: node.uid, group: 'attrs' };
+    if (node.kind === 'note') return { kind: 'group', uid: node.uid, group: 'notes' };
     if (node.kind === 'ref') return { kind: 'group', uid: node.from, group: node.dir };
     if (node.kind === 'issue') return { kind: 'spec', key: node.key };
     return undefined;

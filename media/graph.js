@@ -657,6 +657,7 @@
           <div class="muted spec"><a href="#" data-act="openSpecOf">${esc(DATA.specs[n.s].name)}</a></div>
           <div class="actions"><button data-act="open">Ouvrir dans le document</button><button data-act="center">Centrer</button><button data-act="focus">${ui.focusMode.checked ? 'Tout afficher' : 'Voisinage'}</button></div>
           ${n.x ? `<div class="text">${esc(n.x)}</div>` : ''}
+          ${(n.n || []).map(t => `<div class="note"><b>Note :</b> ${esc(t)}</div>`).join('')}
           ${n.a.length ? `<table class="attrs">${n.a.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>` : ''}
           <h3 class="out">→ Références (${outs.length})</h3><ul class="refs">${outs.map(j => refLink(j, i, j)).join('') || '<li class="muted">aucune</li>'}</ul>
           <h3 class="in">← Citée par (${ins.length})</h3><ul class="refs">${ins.map(j => refLink(j, j, i)).join('') || '<li class="muted">aucune</li>'}</ul>`;

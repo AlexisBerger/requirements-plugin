@@ -66,7 +66,9 @@ req(d, 'SYS-001/1', 'Calcul d\'itinéraire',
     'Le système doit calculer un itinéraire entre une position de départ et une destination saisie par l\'utilisateur.',
     [('Priorité', 'Haute'), ('Statut', 'Validé'), ('Vérification', 'Test')])
 req(d, 'SYS-002/2', 'Positionnement',
-    'Le système doit déterminer sa position avec une précision horizontale meilleure que 3 m dans 95 % des cas.',
+    ['Le système doit déterminer sa position avec une précision horizontale meilleure que 3 m dans 95 % des cas.',
+     'Note : la précision est mesurée en roulage,',
+     'hors tunnels et parkings souterrains (voir SYS-001/1).'],
     [('Priorité', 'Haute'), ('Statut', 'Validé'), ('Vérification', 'Analyse')])
 req(d, 'SYS-003/1', 'Guidage vocal',
     'Le système doit annoncer vocalement chaque manœuvre au moins 200 m avant celle-ci.',

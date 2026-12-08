@@ -314,6 +314,12 @@
           "markdownDescription": "Regex de la **première ligne d'un attribut** `<clé>: <texte>` (groupes nommés `key` et `value`). Les lignes suivantes qui ne sont pas un nouvel attribut prolongent la valeur : le texte d'un attribut peut s'étendre sur **plusieurs lignes**, et peut aussi commencer à la ligne suivante (`Description:` seul). Par défaut : clé de 1 à 4 mots, séparateur `:` (ou `|` / tabulation pour les tableaux Word à 2 colonnes).",
           "order": 3
         },
+        "specNav.requirement.notePattern": {
+          "type": "string",
+          "default": "^\\s*(?:[Nn]otes?|NOTES?)\\s*:\\s*(?<text>.*?)\\s*$",
+          "markdownDescription": "Regex de la première ligne d'une **note** `Note : <texte>` (groupe nommé `text`). Le texte peut s'étendre sur plusieurs lignes, jusqu'à la note ou l'attribut suivant. Les notes sont distinctes des attributs. Vide = pas de notes.",
+          "order": 3.2
+        },
         "specNav.requirement.attributeKeys": {
           "type": "array",
           "default": [],
@@ -411,6 +417,10 @@
               "regexFlags": {
                 "type": "string",
                 "description": "Drapeaux des regex (ex. « i »)."
+              },
+              "notePattern": {
+                "type": "string",
+                "description": "Regex des notes (groupe text)."
               },
               "attributeKeys": {
                 "type": "array",

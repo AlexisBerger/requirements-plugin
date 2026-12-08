@@ -119,6 +119,10 @@ function reqToLines(/** @type {Requirement} */ req, options = {}) {
   return [
     ws(`[${req.id}${req.version ? '/' + req.version : ''}] ${req.title}`),
     ...textUnits(req, o),
+    // Notes, puis attributs. Texte sur plusieurs lignes : une seule ligne si les espaces sont ignorés
+    ...(req.notes || []).flatMap(n => o.diffIgnoreWhitespace
+      ? [ws(`Note: ${n.text}`)]
+      : `Note: ${n.text}`.split('\n').map((l, i) => i ? '  ' + l : l)),
     // Valeur sur plusieurs lignes : une seule ligne si les espaces sont ignorés (retours à la ligne PDF), sinon une ligne par ligne
     ...req.attributes.flatMap(a => o.diffIgnoreWhitespace
       ? [ws(`${a.key}: ${a.value}`)]
@@ -210,6 +214,7 @@ function compareSpecs(reqsA, reqsB, options = {}) {
     return o.diffIgnoreCase ? t.toLowerCase() : t;
   };
 
+  const notes = (/** @type {Requirement} */ r) => (r.notes || []).map(x => ws(x.text)).join('\n');
   const attrs = (/** @type {Requirement} */ r) => r.attributes.map(x => ws(x.key) + '=' + ws(x.value)).join('\n');
   /** @type {DiffItem[]} */ const items = [];
   const pair = (/** @type {Requirement} */ a, /** @type {Requirement} */ b, moved = false) => {
@@ -218,6 +223,7 @@ function compareSpecs(reqsA, reqsB, options = {}) {
     const parts = [];
     if (ws(a.title) !== ws(b.title)) parts.push('titre');
     if (textUnits(a, o).map(ws).join('\n') !== textUnits(b, o).map(ws).join('\n')) parts.push('texte');
+    if (notes(a) !== notes(b)) parts.push('notes');
     if (attrs(a) !== attrs(b)) parts.push('attributs');
     const contentChanged = parts.length > 0;
     const versionChanged = !sameVersion(a.version || '', b.version || '');

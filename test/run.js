@@ -88,11 +88,11 @@ test('attributs : texte sur plusieurs lignes', () => {
 });
 
 test('attributs : liste de clés autorisées', () => {
-  const t = '[R-1/1] (T)\nPremière ligne.\nNote : une phrase avec deux points.\nPriorité: Haute\n[ReqEnd]';
-  assert.deepStrictEqual(parseRequirements(t).requirements[0].attributes.map(a => a.key), ['Note', 'Priorité']);
+  const t = '[R-1/1] (T)\nPremière ligne.\nRemarque : une phrase avec deux points.\nPriorité: Haute\n[ReqEnd]';
+  assert.deepStrictEqual(parseRequirements(t).requirements[0].attributes.map(a => a.key), ['Remarque', 'Priorité']);
   const r = parseRequirements(t, { attributeKeys: ['priorité', 'Statut'] }).requirements[0];
   assert.deepStrictEqual(r.attributes.map(a => a.key), ['Priorité']);
-  assert.deepStrictEqual(r.textLines, ['Première ligne.', 'Note : une phrase avec deux points.']);
+  assert.deepStrictEqual(r.textLines, ['Première ligne.', 'Remarque : une phrase avec deux points.']);
 });
 
 test('attributs sur plusieurs lignes : comparaison', () => {
@@ -106,9 +106,46 @@ test('attributs sur plusieurs lignes : comparaison', () => {
   assert.ok(res.items[0].rows.some(r => r.type === 'add' && r.text === 'Description: ligne un ligne trois'));
 });
 
+test('notes « Note : <texte> » sur plusieurs lignes, distinctes des attributs', () => {
+  const r = parseRequirements([
+    '[R-1/1] (T)',
+    'Le système doit démarrer.',
+    'Note : la mesure exclut',
+    'le temps d\'initialisation, voir SYS-001/2.',
+    'Priorité: Haute',
+    'NOTE: seconde note',
+    'Statut: Validé',
+    '[ReqEnd]'
+  ].join('\n')).requirements[0];
+  assert.deepStrictEqual(r.textLines, ['Le système doit démarrer.']);
+  assert.deepStrictEqual(r.notes.map(n => [n.text, n.lines]), [
+    ['la mesure exclut\nle temps d\'initialisation, voir SYS-001/2.', [2, 3]],
+    ['seconde note', [5]]
+  ]);
+  assert.deepStrictEqual(r.attributes.map(a => [a.key, a.value]), [['Priorité', 'Haute'], ['Statut', 'Validé']]);
+  assert.deepStrictEqual(r.occurrences.map(o => o.id), ['SYS-001']);
+  // note juste après l'en-tête ; note avant le marqueur « Attributs : »
+  const r2 = parseRequirements('[R-2/1] (T)\nNote : seule\nsur deux lignes.\n[ReqEnd]').requirements[0];
+  assert.deepStrictEqual([r2.textLines, r2.notes.map(n => n.text)], [[], ['seule\nsur deux lignes.']]);
+  const r3 = parseRequirements('[R-3/1] (T)\nTexte.\nNote : avant le marqueur\nAttributs :\nPriorité: Basse\n[ReqEnd]').requirements[0];
+  assert.deepStrictEqual([r3.textLines, r3.notes.map(n => n.text), r3.attributes.map(a => a.key)], [['Texte.'], ['avant le marqueur'], ['Priorité']]);
+  // désactivable : la note redevient un attribut « Note »
+  const r4 = parseRequirements('[R-4/1] (T)\nTexte.\nNote : x\nPriorité: Basse\n[ReqEnd]', { notePattern: '' }).requirements[0];
+  assert.deepStrictEqual([r4.notes, r4.attributes.map(a => a.key)], [[], ['Note', 'Priorité']]);
+});
+
+test('notes : comparaison', () => {
+  const P = t => parseRequirements(t).requirements;
+  const a = P('[R-1/1] (T)\nTexte.\nNote : une\nnote\nStatut: Validé\n[ReqEnd]');
+  const b = P('[R-1/2] (T)\nTexte.\nNote : une note\nmodifiée\nStatut: Validé\n[ReqEnd]');
+  const res = compareSpecs(a, b);
+  assert.deepStrictEqual(res.items[0].parts, ['version', 'notes']);
+  assert.ok(res.items[0].rows.some(r => r.type === 'add' && r.text === 'Note: une note modifiée'));
+});
+
 test('parseur : marqueur « Attributs : » et texte contenant « : »', () => {
-  const r = parseRequirements('[A-1] T\nNote : le texte contient deux points.\nAttributs :\nPriorité : Basse\n[ReqEnd]');
-  assert.deepStrictEqual(r.requirements[0].textLines, ['Note : le texte contient deux points.']);
+  const r = parseRequirements('[A-1] T\nRemarque : le texte contient deux points.\nAttributs :\nPriorité : Basse\n[ReqEnd]');
+  assert.deepStrictEqual(r.requirements[0].textLines, ['Remarque : le texte contient deux points.']);
   assert.deepStrictEqual(r.requirements[0].attributes.map(a => a.key), ['Priorité']);
 });
 
@@ -217,7 +254,7 @@ test('modèle : références croisées entre documents', () => {
   const tst2 = m.byId.get('TST-NAV-002')[0];
   assert.deepStrictEqual(m.outgoing.get(tst2.uid).map(o => o.id), ['SRS-NAV-003', 'SYS-002']);
   const sys1 = m.byId.get('SYS-001')[0];
-  assert.deepStrictEqual(m.incoming.get(sys1.uid).map(r => r.id).sort(), ['SRS-NAV-001', 'SRS-NAV-002', 'TST-NAV-001']);
+  assert.deepStrictEqual(m.incoming.get(sys1.uid).map(r => r.id).sort(), ['SRS-NAV-001', 'SRS-NAV-002', 'SYS-002', 'TST-NAV-001']);
   // AES-256 ignoré (préfixe inconnu), SRS-NAV-099 signalé
   assert.deepStrictEqual([...m.unresolved.keys()], ['SRS-NAV-099']);
   const g = m.graphData();
@@ -369,6 +406,9 @@ test('extension : survol, définition, références, plan, CodeLens', async () =
   const pos = new vs.Position(line, col);
   const hover = vs.__state.providers.hover.provideHover(doc, pos);
   assert.ok(hover.contents.value.includes('Algorithme de routage'));
+  const sys2 = m.byId.get('SYS-002')[0];
+  assert.deepStrictEqual(sys2.notes.map(n => n.text), ['la précision est mesurée en roulage,\nhors tunnels et parkings souterrains (voir SYS-001/1).']);
+  assert.ok(m.outgoing.get(sys2.uid).some(o => o.id === 'SYS-001'), 'référence dans une note');
   const defs = vs.__state.providers.definition.provideDefinition(doc, pos);
   assert.strictEqual(defs.length, 2, 'défini dans SRS v1 et v2');
   const refs = vs.__state.providers.references.provideReferences(doc, pos, { includeDeclaration: false });

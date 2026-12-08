@@ -23,6 +23,8 @@ const DEFAULT_OPTIONS = {
    * « | » et la tabulation sont aussi acceptés (tableaux Word à 2 colonnes).
    */
   attributePattern: "^\\s*(?<key>[A-Za-zÀ-ÿ][\\wÀ-ÿ'’.\\/\\-]*(?: [\\wÀ-ÿ'’.\\/\\-]+){0,3})\\s*(?::|\\||\\t)(?!//)\\s*(?<value>.*?)\\s*$",
+  /** Note « Note : <texte> » (texte sur une ou plusieurs lignes), distincte des attributs : groupe nommé `text`. Vide = désactivé. */
+  notePattern: '^\\s*(?:[Nn]otes?|NOTES?)\\s*:\\s*(?<text>.*?)\\s*$',
   /** Si non vide, seules ces clés (insensible à la casse) ouvrent un attribut : évite qu'une phrase « … : … » du texte soit prise pour un attribut. */
   attributeKeys: [],
   /** Identifiants cités dans le contenu (références) : groupe nommé `id`, et `version` optionnel (« SYS-001/2 » cite la version 2). */
