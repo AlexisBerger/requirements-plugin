@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.0
+- Comparaison : case **« Seulement les exigences ayant changé de version »**. Les exigences modifiées ou renommées sans changement de numéro de version sont comptées comme inchangées (compteurs, sommaire, exports `.diff` et CSV) ; ajouts et suppressions conservés. Choix mémorisé.
+
 ## 1.4.0
 - **En-têtes / pieds de page des PDF** : détection d'après la position réelle des lignes sur la page (PDF.js) et non plus l'ordre du texte. Corrige les cas où ils n'étaient pas ignorés : en-tête placé après le corps dans le flux PDF, en-têtes de plus de 3 lignes, pieds de page différents sur les pages paires / impaires, page de garde sans en-tête. Un texte présent dans le corps d'une page n'est jamais retiré ; numéros de page seuls toujours retirés.
 - Nouveaux paramètres `specNav.extraction.headerMarginMm` / `footerMarginMm` (zones fixes en mm), réglables aussi par fichier dans `fileOverrides`, comme `ignoreHeadersFooters`.

@@ -346,4 +346,33 @@ function unifiedDiff(result, nameA, nameB, reqsA, reqsB, options = {}) {
   return out.join('\n') + '\n';
 }
 
-module.exports = { versionWarning, VERSION_WARNING_TEXT, diffSeq, reqToLines, textUnits, wordDiff, diffLines, compareSpecs, renderSpec, unifiedDiff };
+/** L'exigence existe dans les deux versions et son numéro de version a changé. */
+function versionChanged(/** @type {DiffItem} */ it) {
+  return !!(it.a && it.b) && !sameVersion(it.a.version || '', it.b.version || '');
+}
+
+/**
+ * Ne garde comme changements que ceux des exigences dont la version a changé (et les ajouts / suppressions) :
+ * une exigence modifiée ou renommée sans changement de version est comptée comme inchangée.
+ * @param {{ items: DiffItem[], stats: Record<string, number> }} result
+ * @returns {{ items: DiffItem[], stats: Record<string, number>, ignored: number }}
+ */
+function onlyVersionChanges(result) {
+  let ignored = 0;
+  const items = result.items.map(it => {
+    if ((it.status === 'modified' || it.status === 'renamed') && !versionChanged(it)) {
+      ignored++;
+      return { ...it, status: /** @type {Status} */ ('unchanged'), ignoredSameVersion: true };
+    }
+    return it;
+  });
+  const stats = { added: 0, removed: 0, modified: 0, renamed: 0, unchanged: 0, moved: 0, versionWarnings: 0 };
+  for (const it of items) {
+    stats[it.status]++;
+    if (it.moved && !/** @type {any} */ (it).ignoredSameVersion) stats.moved++;
+    if (it.status !== 'unchanged' && it.versionWarning && it.versionWarning !== 'bumped-unchanged') stats.versionWarnings++;
+  }
+  return { ...result, items, stats, ignored };
+}
+
+module.exports = { versionChanged, onlyVersionChanges, versionWarning, VERSION_WARNING_TEXT, diffSeq, reqToLines, textUnits, wordDiff, diffLines, compareSpecs, renderSpec, unifiedDiff };

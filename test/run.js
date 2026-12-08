@@ -323,6 +323,24 @@ test('diff : ajout, suppression, modification, renommage, déplacement', () => {
   assert.ok(/^@@ -\d+,\d+ \+\d+,\d+ @@ AJOUTÉE SRS-NAV-008$/m.test(ud));
 });
 
+test('diff : seulement les exigences ayant changé de version', () => {
+  const { onlyVersionChanges, versionChanged } = require('../src/core/diff');
+  const a = parseRequirements(specs['SRS_Navigation_v1.0.docx']).requirements;
+  const b = parseRequirements(specs['SRS_Navigation_v2.0.docx']).requirements;
+  const res = compareSpecs(a, b);
+  const by = Object.fromEntries(res.items.map(i => [i.id, i]));
+  assert.ok(versionChanged(by['SRS-NAV-001']) && !versionChanged(by['SRS-NAV-003']));
+  const f = onlyVersionChanges(res);
+  // SRS-NAV-003 (attributs modifiés, version inchangée) et SRS-NAV-010 (renommée, même version) ignorées ;
+  // SRS-NAV-001 (v1 → v2) conservée ; ajout / suppression conservés
+  assert.strictEqual(f.ignored, 2);
+  assert.deepStrictEqual({ added: f.stats.added, removed: f.stats.removed, modified: f.stats.modified, renamed: f.stats.renamed, versionWarnings: f.stats.versionWarnings },
+    { added: 1, removed: 1, modified: 1, renamed: 0, versionWarnings: 0 });
+  const ud = unifiedDiff(f, 'v1', 'v2', a, b);
+  assert.ok(/MODIFIÉE SRS-NAV-001 v1 → v2/.test(ud) && !/SRS-NAV-003/.test(ud) && /AJOUTÉE SRS-NAV-008/.test(ud));
+  assert.strictEqual(res.stats.modified, 2, 'résultat d\'origine intact');
+});
+
 test('diff : mode phrase insensible aux retours à la ligne', () => {
   const a = parseRequirements('[X-1] T\nLe système doit\nfaire A. Puis B.\n[ReqEnd]').requirements;
   const b = parseRequirements('[X-1] T\nLe système doit faire A.\nPuis B.\n[ReqEnd]').requirements;
@@ -482,6 +500,12 @@ test('extension : panneau de comparaison + export .diff', async () => {
   await new Promise(r => setTimeout(r, 50));
   const d = vs.__state.opened.find(x => x.languageId === 'diff');
   assert.ok(d && d.getText().includes('diff --spec'));
+  assert.ok(data.items.find(i => i.id === 'SRS-NAV-001').versionChanged);
+  assert.ok(!data.items.find(i => i.id === 'SRS-NAV-003').versionChanged);
+  panel.receive({ type: 'exportDiff', onlyVersionChanged: true });
+  await new Promise(r => setTimeout(r, 50));
+  const d2 = vs.__state.opened.filter(x => x.languageId === 'diff').pop();
+  assert.ok(/^# Seulement les exigences ayant changé de version \(2 /m.test(d2.getText()) && !/SRS-NAV-003/.test(d2.getText()));
 });
 
 test('extension : graphe', async () => {

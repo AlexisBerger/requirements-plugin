@@ -8,6 +8,12 @@
   let filters = null;              // statuts affichés
   let showMoved = saved.showMoved ?? true;
   let onlyVersionWarnings = false;
+  // Case « Seulement les exigences ayant changé de version »
+  let onlyVersionChanged = !!saved.onlyVersionChanged;
+  /** Modifiée / renommée sans changement de numéro de version : ignorée quand la case est cochée. */
+  const ignoredBySameVersion = it => onlyVersionChanged && (it.status === 'modified' || it.status === 'renamed') && !it.versionChanged;
+  /** Statut pris en compte : une exigence ignorée compte comme inchangée. */
+  const statusOf = it => ignoredBySameVersion(it) ? 'unchanged' : it.status;
   let layout = saved.layout || 'unified';
   let query = '';
   const collapsed = new Set();
@@ -27,10 +33,11 @@
   function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
-  function persist() { vscode.setState({ filters: [...filters], showMoved, layout }); }
+  function persist() { vscode.setState({ filters: [...filters], showMoved, layout, onlyVersionChanged }); }
 
   const isVersionAlert = it => !!it.versionWarning && it.versionWarning !== 'bumped-unchanged';
-  const visible = it => (!onlyVersionWarnings || isVersionAlert(it)) && (filters.has(it.status) || (showMoved && it.moved) || (onlyVersionWarnings && isVersionAlert(it))) &&
+  const visible = it => (!onlyVersionWarnings || isVersionAlert(it)) &&
+    (filters.has(statusOf(it)) || (showMoved && it.moved && !ignoredBySameVersion(it)) || (onlyVersionWarnings && isVersionAlert(it))) &&
     (!query || (it.id + ' ' + (it.oldId || '') + ' ' + it.title + ' ' + it.rows.map(r => r.text).join(' ')).toLowerCase().includes(query));
 
   function lineHtml(r) {
@@ -83,11 +90,11 @@
       it.hasA ? `<a href="#" data-open="a" data-id="${esc(it.idA)}" title="Ouvrir dans l'ancienne version">ancienne</a>` : '',
       it.hasB ? `<a href="#" data-open="b" data-id="${esc(it.idB)}" title="Ouvrir dans la nouvelle version">nouvelle</a>` : ''
     ].filter(Boolean).join(' · ');
-    const isCollapsed = collapsed.has(i) || (it.status === 'unchanged' && !collapsed.has(-1 - i));
-    return `<section class="item ${it.status}${isCollapsed ? ' collapsed' : ''}" id="item-${i}" data-i="${i}">
+    const isCollapsed = collapsed.has(i) || (statusOf(it) === 'unchanged' && !collapsed.has(-1 - i));
+    return `<section class="item ${statusOf(it)}${isCollapsed ? ' collapsed' : ''}" id="item-${i}" data-i="${i}">
       <div class="item-header">
         <span class="twisty">▾</span>
-        <span class="badge ${it.status}" title="${LABEL[it.status]}">${LETTER[it.status]}</span>
+        <span class="badge ${statusOf(it)}" title="${LABEL[statusOf(it)]}${ignoredBySameVersion(it) ? ' (modification ignorée : version inchangée)' : ''}">${LETTER[statusOf(it)]}</span>
         <span class="rid">${idHtml}</span>
         ${versionHtml}
         <span class="rtitle">${title}</span>
@@ -104,10 +111,13 @@
 
   function render() {
     if (!D) return;
-    const s = D.stats;
+    // Compteurs recalculés selon la case « seulement les exigences ayant changé de version »
+    const s = { ...D.stats, added: 0, removed: 0, modified: 0, renamed: 0, unchanged: 0, moved: 0 };
+    for (const it of D.items) { s[statusOf(it)]++; if (it.moved && !ignoredBySameVersion(it)) s.moved++; }
+    const ignored = D.items.filter(ignoredBySameVersion).length;
     const shown = D.items.map((it, i) => [it, i]).filter(([it]) => visible(it));
     const chip = st => `<button class="chip filter ${st}${filters.has(st) ? ' on' : ''}" data-filter="${st}"><span class="badge ${st}">${LETTER[st]}</span>${s[st]} ${PLURAL[st]}</button>`;
-    const changed = D.items.filter(it => it.status !== 'unchanged');
+    const changed = D.items.filter(it => statusOf(it) !== 'unchanged');
     const scroll = document.getElementById('list')?.scrollTop || 0;
     app.innerHTML = `
       <header class="top">
@@ -121,6 +131,12 @@
           ${ORDER.map(chip).join('')}
           <button class="chip filter moved${showMoved ? ' on' : ''}" data-filter="moved">↕ ${s.moved} déplacée(s)</button>
           ${s.versionWarnings ? `<button class="chip filter vwarn${onlyVersionWarnings ? ' on' : ''}" data-filter="vwarn" title="N'afficher que les exigences dont le numéro de version est incohérent avec les changements">⚠ ${s.versionWarnings} incohérence(s) de version</button>` : ''}
+        </div>
+        <div class="row">
+          <label class="check" title="Ne tenir compte que des changements des exigences dont le numéro de version a changé (les ajouts et suppressions restent affichés). Les exigences modifiées sans changement de version sont comptées comme inchangées, y compris dans les exports .diff et CSV.">
+            <input type="checkbox" id="onlyVersionChanged" ${onlyVersionChanged ? 'checked' : ''}> Seulement les exigences ayant changé de version
+            ${onlyVersionChanged && ignored ? `<span class="muted">(${ignored} modification(s) sans changement de version ignorée(s))</span>` : ''}
+          </label>
         </div>
         <div class="row">
           <input type="search" id="q" placeholder="Filtrer (identifiant, texte)…" value="${esc(query)}">
@@ -138,7 +154,7 @@
       <div class="body">
         <nav class="toc">
           <div class="toc-title">${changed.length} changement(s)</div>
-          ${shown.map(([it, i]) => `<a href="#item-${i}" class="toc-item ${it.status}"><span class="badge ${it.status}">${LETTER[it.status]}</span>${esc(it.id)}${it.moved ? ' <span class="muted">↕</span>' : ''}${isVersionAlert(it) ? ' <span class="warn">⚠</span>' : ''}</a>`).join('')}
+          ${shown.map(([it, i]) => `<a href="#item-${i}" class="toc-item ${statusOf(it)}"><span class="badge ${statusOf(it)}">${LETTER[statusOf(it)]}</span>${esc(it.id)}${it.moved ? ' <span class="muted">↕</span>' : ''}${isVersionAlert(it) ? ' <span class="warn">⚠</span>' : ''}</a>`).join('')}
         </nav>
         <div id="list">
           ${shown.length ? shown.map(([it, i]) => itemHtml(it, i)).join('') : `<div class="empty-state">${changed.length ? 'Aucune exigence ne correspond aux filtres.' : '✔ Aucune différence entre les deux versions.'}</div>`}
@@ -182,9 +198,12 @@
       collapsed.clear(); D.items.forEach((_, i) => collapsed.add(i)); render();
     });
     document.getElementById('swap').addEventListener('click', () => vscode.postMessage({ type: 'swap' }));
-    document.getElementById('exportDiff').addEventListener('click', () => vscode.postMessage({ type: 'exportDiff' }));
+    document.getElementById('onlyVersionChanged').addEventListener('change', ev => {
+      onlyVersionChanged = ev.target.checked; persist(); render();
+    });
+    document.getElementById('exportDiff').addEventListener('click', () => vscode.postMessage({ type: 'exportDiff', onlyVersionChanged }));
     document.getElementById('nativeDiff').addEventListener('click', () => vscode.postMessage({ type: 'nativeDiff' }));
-    document.getElementById('exportCsv').addEventListener('click', () => vscode.postMessage({ type: 'exportCsv' }));
+    document.getElementById('exportCsv').addEventListener('click', () => vscode.postMessage({ type: 'exportCsv', onlyVersionChanged }));
     app.querySelectorAll('.toc-item').forEach(a => a.addEventListener('click', ev => {
       ev.preventDefault();
       const el = document.querySelector(a.getAttribute('href'));

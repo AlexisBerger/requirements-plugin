@@ -43,6 +43,7 @@ L'ancien format `[SRS-NAV-001] Titre` (sans version ni parenthèses) reste recon
   - version modifiée sans changement de contenu (information).
 
   Le filtre « ⚠ incohérence(s) de version » n'affiche qu'elles ; l'export CSV contient l'ancienne et la nouvelle version.
+- Case **« Seulement les exigences ayant changé de version »** dans le rapport de comparaison : seules les modifications des exigences dont le numéro de version a changé sont prises en compte (les ajouts et suppressions restent affichés). Une exigence modifiée ou renommée sans changement de version compte alors comme inchangée — dans les compteurs, le sommaire et les exports `.diff` et CSV. Le choix est mémorisé.
 - Désactivable avec `specNav.references.checkReferenceVersions` ; gravité réglable avec `specNav.diagnostics.staleReferences`.
 
 Les attributs sont reconnus :
@@ -176,7 +177,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 36 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
+- `npm test` : 37 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

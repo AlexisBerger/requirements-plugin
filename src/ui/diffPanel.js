@@ -4,7 +4,7 @@
 const vscode = require('vscode');
 const path = require('path');
 const { webviewHtml } = require('./webview');
-const { compareSpecs, unifiedDiff, renderSpec, VERSION_WARNING_TEXT } = require('../core/diff');
+const { compareSpecs, unifiedDiff, renderSpec, VERSION_WARNING_TEXT, versionChanged, onlyVersionChanges } = require('../core/diff');
 const { coreOptions, setting } = require('../config');
 const { revealRequirement } = require('../providers');
 
@@ -88,6 +88,7 @@ class DiffPanel {
       items: this.result.items.map(it => ({
         status: it.status, id: it.id, oldId: it.oldId, title: it.title, oldTitle: it.oldTitle, moved: !!it.moved, parts: it.parts, rows: it.rows,
         version: it.version ?? it.b?.version, oldVersion: it.oldVersion ?? it.a?.version,
+        versionChanged: versionChanged(it),
         versionWarning: it.versionWarning, versionWarningText: it.versionWarning ? VERSION_WARNING_TEXT[it.versionWarning] : undefined,
         hasA: !!it.a, hasB: !!it.b, idA: it.a?.id, idB: it.b?.id
       }))
@@ -118,7 +119,10 @@ class DiffPanel {
         await this.compute();
         break;
       case 'exportDiff': {
-        const text = unifiedDiff(this.result, a.name, b.name, a.requirements, b.requirements, opts);
+        // Case « seulement les exigences ayant changé de version » : appliquée aussi à l'export
+        const result = msg.onlyVersionChanged ? onlyVersionChanges(this.result) : this.result;
+        let text = unifiedDiff(result, a.name, b.name, a.requirements, b.requirements, opts);
+        if (msg.onlyVersionChanged) text = `# Seulement les exigences ayant changé de version (${/** @type {any} */ (result).ignored} modification(s) sans changement de version ignorée(s))\n` + text;
         const doc = await vscode.workspace.openTextDocument({ content: text, language: 'diff' });
         await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.Beside });
         break;
@@ -141,7 +145,9 @@ class DiffPanel {
         const q = (/** @type {any} */ s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
         const label = { added: 'Ajoutée', removed: 'Supprimée', modified: 'Modifiée', renamed: 'Renommée', unchanged: 'Inchangée' };
         const lines = [['Identifiant', 'Ancien identifiant', 'Statut', 'Ancienne version', 'Nouvelle version', 'Alerte version', 'Déplacée', 'Éléments modifiés', 'Titre', 'Ancien titre', 'Notes (nouvelle version)', 'Lignes supprimées', 'Lignes ajoutées'].map(q).join(';')];
-        for (const it of this.result.items) {
+        const result = msg.onlyVersionChanged ? onlyVersionChanges(this.result) : this.result;
+        for (const it of result.items) {
+          if (/** @type {any} */ (it).ignoredSameVersion) continue;
           const del = it.rows.filter(r => r.type === 'del').map(r => r.text).join('\n');
           const add = it.rows.filter(r => r.type === 'add').map(r => r.text).join('\n');
           lines.push([it.id, it.oldId, label[it.status], it.a?.version ?? '', it.b?.version ?? '', it.versionWarning ? VERSION_WARNING_TEXT[it.versionWarning] : '', it.moved ? 'oui' : '', it.parts.join(', '), it.title, it.oldTitle ?? '', ((it.b || it.a)?.notes || []).map(x => x.text).join('\n---\n'), del, add].map(q).join(';'));
