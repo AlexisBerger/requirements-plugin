@@ -128,6 +128,37 @@ test('extraction PDF via pdftotext (si installé)', async function () {
   try { require('child_process').execFileSync('pdftotext', ['-v'], { stdio: 'ignore' }); } catch { return 'ignoré (pdftotext absent)'; }
   const t = await extractText(path.join(EX, 'TST_Navigation_v1.0.pdf'), { vendorDir: VENDOR, pdfEngine: 'pdftotext' });
   assert.strictEqual(parseRequirements(t).requirements.length, 3);
+  // pdftotext émet aussi des sauts de page : les en-têtes / pieds de page sont retirés de la même façon
+  const h = await extractText(path.join(__dirname, 'fixtures', 'header_footer.pdf'), { vendorDir: VENDOR, pdfEngine: 'pdftotext' });
+  assert.ok(!/DOC-SPEC-042/.test(h));
+  assert.strictEqual(parseRequirements(h).requirements.length, 12);
+});
+
+test('en-têtes / pieds de page : lignes répétées retirées, marqueurs protégés', () => {
+  const { removeHeadersFooters } = require('../src/extract/headersFooters');
+  const page = (n, body) => `Spec XYZ — Réf. DOC-042\n${body}\n[ReqEnd]\nPage ${n} / 3`;
+  const pages = [page(1, '[A-1/1] (T)\nLe système doit démarrer.'), page(2, '[A-2/1] (T)\nLe système doit s\'arrêter.'), page(3, '[A-3/1] (T)\nLe système doit redémarrer.')];
+  const { compileOptions } = require('../src/core/parser');
+  const rx = compileOptions({});
+  const r = removeHeadersFooters(pages, { protect: [rx.start, rx.end] });
+  assert.strictEqual(r.removed, 6);
+  assert.strictEqual(r.pages[0], '[A-1/1] (T)\nLe système doit démarrer.\n[ReqEnd]');
+  // Sans protection, « [ReqEnd] » (répété en bas de chaque page) serait retiré
+  assert.ok(!removeHeadersFooters(pages).pages[0].includes('[ReqEnd]'));
+  // Document d'une seule page : rien n'est retiré
+  assert.strictEqual(removeHeadersFooters([pages[0]]).removed, 0);
+});
+
+test('en-têtes / pieds de page : PDF multi-pages (option activée / désactivée)', async () => {
+  const f = path.join(__dirname, 'fixtures', 'header_footer.pdf');
+  const { compileOptions } = require('../src/core/parser');
+  const rx = compileOptions({});
+  const on = parseRequirements(await extractText(f, { vendorDir: VENDOR, protectPatterns: [rx.start, rx.end] })).requirements;
+  assert.strictEqual(on.length, 12);
+  assert.ok(on.every(r => r.attributes.map(a => a.key).join() === 'Priorité,Statut'), 'attributs intacts');
+  assert.ok(on.every(r => !/DOC-SPEC|Page \d/.test(r.text)));
+  const off = parseRequirements(await extractText(f, { vendorDir: VENDOR, ignoreHeadersFooters: false })).requirements;
+  assert.ok(off.some(r => /DOC-SPEC-042|Page \d/.test(r.text + r.attributes.map(a => a.value).join(' '))), 'sans l\'option, l\'en-tête / pied de page pollue une exigence');
 });
 
 // ------------------------------------------------------------------ modèle / traçabilité

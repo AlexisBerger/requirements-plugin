@@ -172,3 +172,42 @@ to_pdf(save(d, 'TST_Navigation_v1.0.docx'))
 print('Exemples générés dans', os.path.abspath(OUT))
 for f in sorted(os.listdir(OUT)):
     print(' -', f)
+
+# ---------------------------------------------------------------- Fixture de test : en-têtes / pieds de page (PDF multi-pages)
+from docx.oxml.ns import qn
+from docx.oxml import OxmlElement
+
+
+def add_field(paragraph, code):
+    run = paragraph.add_run()
+    for kind, text in (('begin', None), (None, code), ('separate', None), (None, '1'), ('end', None)):
+        if kind:
+            el = OxmlElement('w:fldChar'); el.set(qn('w:fldCharType'), kind)
+        elif text == code:
+            el = OxmlElement('w:instrText'); el.set(qn('xml:space'), 'preserve'); el.text = f' {code} '
+        else:
+            el = OxmlElement('w:t'); el.text = text
+        run._r.append(el)
+
+
+FIX = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')
+os.makedirs(FIX, exist_ok=True)
+d = new_doc('Spécification paginée', 'Document de test : en-têtes et pieds de page')
+sec = d.sections[0]
+sec.header.paragraphs[0].text = 'Spécification paginée — Réf. DOC-SPEC-042 — Diffusion restreinte'
+fp = sec.footer.paragraphs[0]
+fp.add_run('Édition 3 du 08/12/2026 — Page ')
+add_field(fp, 'PAGE')
+fp.add_run(' / ')
+add_field(fp, 'NUMPAGES')
+long = ('Le logiciel doit traiter chaque message reçu sur le bus de terrain, vérifier son intégrité, '
+        'horodater sa réception et le transmettre au module applicatif concerné sans perte ni duplication. ')
+for k in range(1, 13):
+    req(d, f'PAG-{k:03d}/1', f'Exigence paginée {k}', [long * 3, long * 2],
+        [('Priorité', 'Haute'), ('Statut', 'Validé')])
+path = os.path.join(FIX, 'header_footer.docx')
+d.save(path)
+subprocess.run(['soffice', '--headless', '--convert-to', 'pdf', '--outdir', FIX, path],
+               check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+os.remove(path)
+print('Fixture générée :', os.path.join(FIX, 'header_footer.pdf'))

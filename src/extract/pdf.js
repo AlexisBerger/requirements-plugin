@@ -117,7 +117,7 @@ async function pdfjsToText(buf, vendorDir) {
         if (it.hasEOL) flush();
       }
       if (line) flush();
-      lines.push('');
+      lines.push('\f'); // saut de page (utilisé pour repérer les en-têtes / pieds de page)
       page.cleanup();
     }
   } finally {
@@ -129,7 +129,7 @@ async function pdfjsToText(buf, vendorDir) {
 /** Extraction via l'outil pdftotext (poppler) s'il est installé. */
 function pdftotextToText(/** @type {string} */ file, exe = 'pdftotext') {
   return new Promise((resolve, reject) => {
-    execFile(exe || 'pdftotext', ['-enc', 'UTF-8', '-nopgbrk', file, '-'], { maxBuffer: 256 * 1024 * 1024 }, (err, stdout) => {
+    execFile(exe || 'pdftotext', ['-enc', 'UTF-8', file, '-'], { maxBuffer: 256 * 1024 * 1024 }, (err, stdout) => {
       if (err) reject(new Error(`pdftotext : ${err.message}`)); else resolve(stdout);
     });
   });

@@ -404,6 +404,12 @@
           "markdownDescription": "Indexer automatiquement les spécifications à l'ouverture de l'espace de travail.",
           "order": 22
         },
+        "specNav.extraction.ignoreHeadersFooters": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Ignorer les **en-têtes et pieds de page** : dans les PDF, les lignes répétées en haut ou en bas d'au moins la moitié des pages (titre du document, référence, « Page 3/12 », date…) sont retirées, pour qu'elles ne s'insèrent pas dans le texte des exigences coupées par un saut de page. Les en-têtes / pieds de page Word, stockés à part, ne sont jamais lus.",
+          "order": 29
+        },
         "specNav.extraction.pdfEngine": {
           "type": "string",
           "default": "auto",

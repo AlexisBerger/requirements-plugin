@@ -47,6 +47,8 @@ const SETTINGS = [
   { key: 'files.indexOnStartup', type: 'boolean', default: true, order: 22,
     md: 'Indexer automatiquement les spécifications à l\'ouverture de l\'espace de travail.' },
   // --- Extraction
+  { key: 'extraction.ignoreHeadersFooters', type: 'boolean', default: true, order: 29,
+    md: 'Ignorer les **en-têtes et pieds de page** : dans les PDF, les lignes répétées en haut ou en bas d\'au moins la moitié des pages (titre du document, référence, « Page 3/12 », date…) sont retirées, pour qu\'elles ne s\'insèrent pas dans le texte des exigences coupées par un saut de page. Les en-têtes / pieds de page Word, stockés à part, ne sont jamais lus.' },
   { key: 'extraction.pdfEngine', type: 'string', enum: ['auto', 'pdfjs', 'pdftotext'], default: 'auto', order: 30,
     enumDescriptions: ['PDF.js (embarqué), puis pdftotext en secours', 'PDF.js uniquement', 'pdftotext (poppler) uniquement'],
     md: 'Moteur d\'extraction du texte des PDF.' },

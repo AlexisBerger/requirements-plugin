@@ -7,6 +7,7 @@ const path = require('path');
 const { execFile } = require('child_process');
 const { docxToText } = require('./docx');
 const { pdfToText } = require('./pdf');
+const { removeHeadersFooters } = require('./headersFooters');
 
 const WORD_EXT = new Set(['.docx', '.docm', '.dotx', '.dotm']);
 const OFFICE_EXT = new Set(['.doc', '.odt', '.rtf']);
@@ -41,7 +42,8 @@ function libreOfficeToText(/** @type {string} */ file, /** @type {string} */ exe
 /**
  * Extrait le texte d'un document de spécification.
  * @param {string} file chemin absolu
- * @param {{ vendorDir: string, pdfEngine?: string, pdftotextPath?: string, libreOfficePath?: string }} opts
+ * @param {{ vendorDir: string, pdfEngine?: string, pdftotextPath?: string, libreOfficePath?: string,
+ *   ignoreHeadersFooters?: boolean, protectPatterns?: RegExp[], log?: (m: string) => void }} opts
  * @returns {Promise<string>}
  */
 async function extractText(file, opts) {
@@ -51,6 +53,14 @@ async function extractText(file, opts) {
     text = docxToText(await fs.promises.readFile(file));
   } else if (ext === '.pdf') {
     text = await pdfToText(file, await fs.promises.readFile(file), opts);
+    // Les pages sont séparées par « \f » : retrait des en-têtes / pieds de page répétés
+    let pages = text.replace(/\r\n?/g, '\n').split('\f');
+    if (opts.ignoreHeadersFooters !== false) {
+      const r = removeHeadersFooters(pages, { protect: opts.protectPatterns });
+      pages = r.pages;
+      if (r.removed && opts.log) opts.log(`[extraction] ${path.basename(file)} : ${r.removed} ligne(s) d'en-tête / pied de page ignorée(s)`);
+    }
+    text = pages.join('\n');
   } else if (TEXT_EXT.has(ext)) {
     text = await fs.promises.readFile(file, 'utf8');
   } else if (OFFICE_EXT.has(ext)) {

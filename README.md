@@ -85,6 +85,7 @@ Autres options utiles :
 - `references.unresolvedRequireKnownPrefix` : une référence introuvable n'est signalée que si sa famille existe (`SRS-NAV-099` oui, `AES-256` ou `ISO-9001` non).
 - `references.preferLatestVersion` : si `SRS_v1.docx` et `SRS_v2.docx` sont indexés, les références pointent vers la v2.
 - `requirement.allowImplicitEnd` : un `[ReqEnd]` oublié est toléré (avertissement) au lieu d'absorber l'exigence suivante.
+- `extraction.ignoreHeadersFooters` (**activé par défaut**) : retire les en-têtes et pieds de page des PDF (lignes répétées en haut ou en bas d'au moins la moitié des pages : titre, référence, « Page 3/12 », date…), pour qu'ils ne s'insèrent pas au milieu d'une exigence coupée par un saut de page. Les marqueurs d'exigence ne sont jamais retirés. Les en-têtes / pieds de page Word sont stockés à part et ne sont jamais lus.
 - `files.include` / `files.exclude` : quels fichiers indexer (défaut `**/*.{docx,docm,pdf}`).
 
 ## Utilisation
@@ -135,7 +136,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 23 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
+- `npm test` : 25 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

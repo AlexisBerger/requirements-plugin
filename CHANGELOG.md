@@ -5,6 +5,7 @@
 - Références versionnées (`SYS-001/2`) : détection des liens vers une ancienne version (diagnostic, CodeLens, arbre, graphe).
 - Comparaison : changement de version affiché (`v1 → v2`), alertes « contenu modifié sans changement de version », « version en baisse » ; filtre dédié ; colonnes de version dans l'export CSV et le `.diff`.
 - Nouveaux paramètres : `specNav.references.checkReferenceVersions`, `specNav.diagnostics.staleReferences`.
+- **En-têtes et pieds de page** ignorés dans les PDF (option `specNav.extraction.ignoreHeadersFooters`, activée par défaut) : les lignes répétées en haut / bas des pages ne polluent plus les exigences coupées par un saut de page.
 
 ## 1.0.1
 - Lecture des PDF : corrige l'erreur « The API version … does not match the Worker version … » quand une autre extension (visionneuse PDF…) a chargé sa propre version de PDF.js dans VS Code. L'extension utilise désormais toujours son propre worker, sans perturber l'autre extension.

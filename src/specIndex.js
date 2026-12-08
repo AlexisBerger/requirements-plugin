@@ -4,7 +4,7 @@
 const vscode = require('vscode');
 const path = require('path');
 const { SpecModel } = require('./core/model');
-const { parseRequirements } = require('./core/parser');
+const { parseRequirements, compileOptions } = require('./core/parser');
 const { extractText, SUPPORTED_EXT } = require('./extract');
 const { setting, coreOptions, PARSE_KEYS } = require('./config');
 
@@ -41,7 +41,7 @@ class SpecIndex {
     this.applyOptions(false);
 
     this.disposables.push(vscode.workspace.onDidChangeConfiguration(e => {
-      if (e.affectsConfiguration('specNav.files') || e.affectsConfiguration('specNav.extraction.pdfEngine') ||
+      if (e.affectsConfiguration('specNav.files') || e.affectsConfiguration('specNav.extraction.pdfEngine') || e.affectsConfiguration('specNav.extraction.ignoreHeadersFooters') ||
           e.affectsConfiguration('specNav.extraction.pdftotextPath') || e.affectsConfiguration('specNav.extraction.libreOfficePath')) {
         const force = !e.affectsConfiguration('specNav.files');
         this.watch();
@@ -166,6 +166,9 @@ class SpecIndex {
     const text = await extractText(uri.fsPath, {
       vendorDir: this.vendorDir,
       pdfEngine: /** @type {string} */ (setting('extraction.pdfEngine')),
+      ignoreHeadersFooters: !!setting('extraction.ignoreHeadersFooters'),
+      protectPatterns: this.protectPatterns(),
+      log: (/** @type {string} */ m) => this.log.appendLine(m),
       pdftotextPath: /** @type {string} */ (setting('extraction.pdftotextPath')),
       libreOfficePath: /** @type {string} */ (setting('extraction.libreOfficePath'))
     });
@@ -184,6 +187,14 @@ class SpecIndex {
       this.log.appendLine(`[extraction] ${uri.fsPath} : ${msg}`);
       this.model.setError(key, { name, path: uri.fsPath, external }, msg);
     }
+  }
+
+  /** Marqueurs d'exigence (début / fin) à ne jamais prendre pour un en-tête ou un pied de page. */
+  protectPatterns() {
+    try {
+      const rx = compileOptions(this.model.options);
+      return [rx.start, rx.end];
+    } catch { return []; }
   }
 
   /** Ajoute des fichiers à l'index (hors espace de travail possible). */
