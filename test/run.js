@@ -761,6 +761,11 @@ test('extension : coloration du texte extrait (couleurs du thème)', async () =>
   assert.ok(byColor['specNav.noteLabel'].some(t => /^Note :/.test(t)));
   assert.ok(byColor['specNav.attributeKey'].includes('Priorité'));
   assert.ok(byColor['specNav.reference'].includes('SYS-001/1'));
+  // espace de 6 px entre la barre verticale et le texte, sur chaque ligne de l'exigence
+  const sp = [...ed.decorations].find(([t]) => t.o.before && /px$/.test(t.o.before.margin || ''));
+  assert.ok(sp && sp[0].o.before.margin === '0 0 0 6px');
+  assert.ok(sp[1].length > 0 && sp[1].every(r => r.start.character === 0 && r.end.character === 0));
+  assert.ok(sp[1].some(r => ed.document.lineAt(r.start.line).text.startsWith('[SYS-002/2]')));
   // toutes les couleurs utilisées sont déclarées dans package.json
   const declared = new Set(require('../package.json').contributes.colors.map(c => c.id));
   for (const id of Object.keys(byColor)) assert.ok(declared.has(id), id);

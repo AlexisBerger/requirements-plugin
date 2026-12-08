@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.8.2
+- Texte extrait : espace de 6 px entre la barre verticale de chaque exigence et le texte (réglable : `specNav.display.barSpacing`).
+
 ## 1.8.1
 - **Attributs sur plusieurs lignes** : corrige 4 cas mal reconnus :
   - clé seule de 3 ou 4 mots (`Critère de validation:` puis la valeur sur les lignes suivantes) ; une phrase d'introduction (« Le système doit : ») reste du texte ;

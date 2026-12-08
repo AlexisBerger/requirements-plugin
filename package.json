@@ -2,7 +2,7 @@
   "name": "spec-navigator",
   "displayName": "Spec Navigator — Exigences Word & PDF",
   "description": "Indexe les exigences de spécifications Word/PDF, compare deux versions (diff façon git) et navigue dans la traçabilité entre documents via un graphe.",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "publisher": "spec-navigator",
   "license": "MIT",
   "engines": {
@@ -671,6 +671,13 @@
           "default": true,
           "markdownDescription": "Colorer le texte extrait selon le **rôle** de chaque partie de l'exigence : identifiant, version, titre, marqueurs, clés et valeurs d'attributs, notes, références (à jour, vers une ancienne version, introuvables). Couleurs personnalisables avec `workbench.colorCustomizations` (`specNav.id`, `specNav.version`, `specNav.title`, `specNav.attributeKey`, …).",
           "order": 50.8
+        },
+        "specNav.display.barSpacing": {
+          "type": "number",
+          "default": 6,
+          "markdownDescription": "Espace (en pixels) entre la **barre verticale** qui borde les lignes d'une exigence et le texte. 0 = texte collé à la barre.",
+          "order": 50.9,
+          "minimum": 0
         },
         "specNav.navigation.enableInAllFiles": {
           "type": "boolean",

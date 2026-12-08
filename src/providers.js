@@ -349,6 +349,20 @@ function registerProviders(context, index) {
   };
   context.subscriptions.push(...Object.values(deco));
 
+  // Espace entre la barre verticale de l'exigence et le texte : élément vide inséré en début de ligne
+  // (une bordure de ligne entière ne peut pas avoir de marge intérieure)
+  /** @type {{ px: number, type: vscode.TextEditorDecorationType } | null} */
+  let spacer = null;
+  const spacerType = () => {
+    const px = Math.max(0, Math.min(40, Number(setting('display.barSpacing')) || 0));
+    if (!spacer || spacer.px !== px) {
+      spacer?.type.dispose();
+      spacer = { px, type: vscode.window.createTextEditorDecorationType({ before: { contentText: '\u200b', margin: `0 0 0 ${px}px` } }) };
+    }
+    return spacer.type;
+  };
+  context.subscriptions.push({ dispose: () => spacer?.type.dispose() });
+
   /** État d'une référence : connue, vers une ancienne version, ou introuvable. */
   const refState = (/** @type {Requirement} */ r, /** @type {any} */ o) => {
     const out = (index.model.outgoing.get(/** @type {string} */ (r.uid)) || []).find(x => x.id === o.id);
@@ -374,6 +388,10 @@ function registerProviders(context, index) {
       }
     }
     for (const k of Object.keys(deco)) ed.setDecorations(deco[k], r[k]);
+    // Décalage du texte des lignes bordées par la barre
+    const sp = spacerType();
+    if (spacer && spacer.px > 0) ed.setDecorations(sp, r.body.map(l => new vscode.Range(l.start.line, 0, l.start.line, 0)));
+    else ed.setDecorations(sp, []);
   };
   const decorateAll = () => vscode.window.visibleTextEditors.forEach(decorate);
   context.subscriptions.push(

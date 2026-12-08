@@ -109,6 +109,8 @@ const SETTINGS = [
     md: 'Gravité des diagnostics pour les références vers une **ancienne version** d\'une exigence.' },
   { key: 'display.highlight', type: 'boolean', default: true, order: 50.8,
     md: 'Colorer le texte extrait selon le **rôle** de chaque partie de l\'exigence : identifiant, version, titre, marqueurs, clés et valeurs d\'attributs, notes, références (à jour, vers une ancienne version, introuvables). Couleurs personnalisables avec `workbench.colorCustomizations` (`specNav.id`, `specNav.version`, `specNav.title`, `specNav.attributeKey`, …).' },
+  { key: 'display.barSpacing', type: 'number', default: 6, minimum: 0, order: 50.9,
+    md: 'Espace (en pixels) entre la **barre verticale** qui borde les lignes d\'une exigence et le texte. 0 = texte collé à la barre.' },
   { key: 'navigation.enableInAllFiles', type: 'boolean', default: true, order: 51,
     md: 'Activer survol et « Atteindre la définition » (F12) sur les identifiants d\'exigence dans **tous** les fichiers (code source, Markdown…), pour la traçabilité.' },
   { key: 'graph.showUnresolved', type: 'boolean', default: true, order: 52,

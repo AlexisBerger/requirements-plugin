@@ -141,7 +141,7 @@ Le texte est **coloré selon le rôle** de chaque partie : identifiant, version 
 }
 ```
 
-Couleurs disponibles : `specNav.id`, `version`, `title`, `marker`, `attributeKey`, `attributeValue`, `noteLabel`, `note`, `reference`, `referenceStale`, `referenceUnresolved`, `requirementBorder`. Désactivable avec `specNav.display.highlight`.
+Couleurs disponibles : `specNav.id`, `version`, `title`, `marker`, `attributeKey`, `attributeValue`, `noteLabel`, `note`, `reference`, `referenceStale`, `referenceUnresolved`, `requirementBorder`. Désactivable avec `specNav.display.highlight`. Une barre verticale borde les lignes de chaque exigence ; l'espace entre cette barre et le texte se règle avec `specNav.display.barSpacing` (6 px par défaut).
 
 - **Survol** d'un identifiant : titre, texte, attributs, liens ;
 - **F12 / Ctrl+clic** : aller à la définition (aperçu avec `Alt+F12`) ;
