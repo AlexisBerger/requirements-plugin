@@ -1,0 +1,263 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Configuration de traçabilité Spec Navigator",
+  "type": "object",
+  "required": [
+    "levels"
+  ],
+  "properties": {
+    "levels": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Niveaux de spécification, du plus haut (ex. Système) au plus bas (ex. Conception). Le dernier niveau est couvert par les tests.",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "documents"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Nom du niveau (ex. « Système »)."
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Motifs glob des documents du niveau. Sans « / », comparés au nom du fichier (ex. « SRS_*.docx »)."
+          },
+          "applicability": {
+            "type": "string",
+            "description": "Filtre d'applicabilité des exigences du niveau, syntaxe du filtre par attributs (ex. « Applicabilité != Non »). Les exigences non applicables n'ont pas besoin d'être couvertes."
+          },
+          "allVersions": {
+            "type": "boolean",
+            "default": false,
+            "description": "Prendre toutes les versions des documents (par défaut : seulement la plus récente de chaque document)."
+          }
+        }
+      }
+    },
+    "applicability": {
+      "type": "string",
+      "description": "Filtre d'applicabilité par défaut pour tous les niveaux."
+    },
+    "checkVersions": {
+      "type": "boolean",
+      "default": true,
+      "description": "Signaler les couvertures (matrice, références, tests) portant sur une version obsolète d'une exigence."
+    },
+    "matrices": {
+      "type": "array",
+      "description": "Matrices de compliance (Excel .xlsx, CSV ou PDF).",
+      "items": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Chemin ou motif glob de la (des) matrice(s), relatif à l'espace de travail."
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "Document(s) parent(s) couverts par la matrice (motif glob). Par défaut : déduit des identifiants de la matrice."
+          },
+          "child": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "Document(s) enfant(s) qui couvrent (motif glob). Obligatoire si la matrice n'a pas de colonne « exigence enfant »."
+          },
+          "sheet": {
+            "type": "string",
+            "description": "Feuille Excel à lire (par défaut : la première qui contient les colonnes attendues)."
+          },
+          "columns": {
+            "type": "object",
+            "description": "Noms des colonnes (texte exact, casse et accents ignorés, ou regex « /…/ »). Par défaut : détection automatique d'après les en-têtes et le contenu.",
+            "additionalProperties": false,
+            "properties": {
+              "parentId": {
+                "type": "string",
+                "description": "Colonne de l'identifiant de l'exigence parent (ex. « Exigence parent »)."
+              },
+              "status": {
+                "type": "string",
+                "description": "Colonne du statut de couverture : C, PC, NC, N/A, TR (ou Conforme, Partiel, Non conforme, Sans objet, Transfert…)."
+              },
+              "childId": {
+                "type": "string",
+                "description": "Colonne des exigences enfants qui couvrent l'exigence parent (facultative)."
+              },
+              "parentVersion": {
+                "type": "string",
+                "description": "Colonne de la version de l'exigence parent couverte (facultative ; sinon « SYS-001/2 » dans la colonne parent)."
+              }
+            }
+          }
+        }
+      }
+    },
+    "tests": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Sources de tests : elles couvrent les exigences (en particulier celles du dernier niveau).",
+      "properties": {
+        "name": {
+          "type": "string",
+          "default": "Tests",
+          "description": "Nom du niveau des tests."
+        },
+        "testIdPattern": {
+          "type": "string",
+          "description": "Regex de l'identifiant d'un test dans son nom (groupe « id »). Défaut : préfixe du type « TC-012 »."
+        },
+        "robot": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Fichiers Robot Framework (.robot) : les exigences couvertes sont les identifiants cités dans [Documentation] et [Tags]."
+        },
+        "robotResults": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Résultats Robot Framework (output.xml) : verdict de chaque test."
+        },
+        "reports": {
+          "type": "array",
+          "description": "Rapports de test (PDF ou texte) : identifiant du test et verdict sur une même ligne.",
+          "items": {
+            "type": "object",
+            "required": [
+              "files"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "files": {
+                "type": "string",
+                "description": "Motif glob des rapports."
+              },
+              "testPattern": {
+                "type": "string",
+                "description": "Regex de l'identifiant du test (groupe « id »)."
+              },
+              "verdictPattern": {
+                "type": "string",
+                "description": "Regex du verdict (groupe « verdict ») : PASS/FAIL, OK/KO, Réussi/Échec, Bloqué, Non exécuté…"
+              }
+            }
+          }
+        },
+        "tables": {
+          "type": "array",
+          "description": "Tableaux de tests (export Excel / CSV de Squash TM ou autre) : identifiant, exigences vérifiées, statut d'exécution.",
+          "items": {
+            "type": "object",
+            "required": [
+              "files"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "files": {
+                "type": "string"
+              },
+              "sheet": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string",
+                "description": "Nom affiché de la source (ex. « Squash TM (export) »)."
+              },
+              "columns": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "reqs": {
+                    "type": "string"
+                  },
+                  "verdict": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "squash": {
+          "type": "object",
+          "required": [
+            "url"
+          ],
+          "additionalProperties": false,
+          "description": "API REST de Squash TM. Le jeton se définit avec la commande « Traçabilité : définir le jeton Squash TM » (stocké dans le trousseau de VS Code).",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": true
+            },
+            "url": {
+              "type": "string",
+              "description": "Adresse de Squash TM (ex. https://squash.exemple.fr/squash)."
+            },
+            "projectId": {
+              "type": "integer",
+              "description": "Identifiant du projet."
+            },
+            "projectName": {
+              "type": "string",
+              "description": "Nom du projet (si projectId n'est pas indiqué)."
+            },
+            "iterations": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "description": "Itérations dont lire les statuts d'exécution (par défaut : toutes celles des campagnes du projet)."
+            },
+            "username": {
+              "type": "string",
+              "description": "Authentification par identifiant / mot de passe au lieu d'un jeton (mot de passe stocké dans le trousseau)."
+            },
+            "pageSize": {
+              "type": "integer",
+              "default": 200
+            }
+          }
+        }
+      }
+    }
+  }
+}

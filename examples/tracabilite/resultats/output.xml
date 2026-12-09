@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<robot generator="Robot 7.0.1 (Python 3.12)" generated="2026-12-08T16:00:00.000000" rpa="false" schemaversion="5">
+<suite id="s1" name="Navigation" source="tracabilite/tests/navigation.robot">
+<test id="s1-t1" name="TC-001 Calcul d'itinéraire nominal" line="6">
+<kw name="Calculer Itinéraire"><status status="PASS" start="2026-12-08T16:00:01.000000" elapsed="0.4"/></kw>
+<status status="PASS" start="2026-12-08T16:00:01.000000" elapsed="0.5"/>
+</test>
+<test id="s1-t2" name="TC-002 Fusion GNSS odométrie" line="11">
+<kw name="Rouler"><status status="FAIL" start="2026-12-08T16:00:02.000000" elapsed="1.0">Erreur 4,2 m</status></kw>
+<status status="FAIL" start="2026-12-08T16:00:02.000000" elapsed="1.1">Erreur 4,2 m &gt; 3 m</status>
+</test>
+<status status="FAIL" start="2026-12-08T16:00:00.000000" elapsed="2.0"/>
+</suite>
+</robot>

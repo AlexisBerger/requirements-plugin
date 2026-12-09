@@ -6,7 +6,8 @@ Extension VS Code pour travailler avec des documents de spécification au format
 
 - **indexe les exigences** de tous les documents de l'espace de travail, selon des **expressions régulières configurables** ;
 - **compare deux versions** d'une spécification exigence par exigence, dans un style `git diff` (ajoutées, modifiées, supprimées, renommées, déplacées) ;
-- **navigue dans la traçabilité** entre spécifications (identifiants cités dans le contenu des exigences), notamment via un **graphe interactif**.
+- **navigue dans la traçabilité** entre spécifications (identifiants cités dans le contenu des exigences), notamment via un **graphe interactif** ;
+- **mode traçabilité** : couverture des exigences sur toute la chaîne, des spécifications de plus haut niveau jusqu'aux tests (matrices de compliance Excel / PDF, Robot Framework, Squash TM, rapports de test PDF), avec la liste des incohérences.
 
 Aucune dépendance à installer : la lecture des .docx est intégrée et PDF.js est embarqué.
 
@@ -182,12 +183,54 @@ Le mode `diff.granularity = sentence` (défaut) compare phrase par phrase : les 
 - **Voisinage** : n'afficher que les exigences à N niveaux de la sélection, dans un sens ou les deux ;
 - filtres par document, références introuvables (pointillés), nœuds isolés ; export **SVG / PNG**.
 
+## Mode traçabilité (vue « Traçabilité » de la barre d'activité)
+
+Couverture des exigences niveau par niveau, de la spécification de plus haut niveau jusqu'aux tests. Chaque niveau peut contenir plusieurs documents.
+
+### Configuration : `.specnav/traceability.json`
+Commande **Traçabilité : Créer la configuration** : génère le fichier à partir de l'espace de travail (niveaux ordonnés d'après les références entre documents, matrices, fichiers Robot Framework, résultats, rapports et exports Squash trouvés). Complétion et validation dans l'éditeur (schéma JSON fourni). Emplacement réglable : `specNav.traceability.configFile`.
+
+```jsonc
+{
+  "levels": [
+    { "name": "Système",    "documents": ["SYS_*.docx"], "applicability": "Applicabilité != Non" },
+    { "name": "Logiciel",   "documents": ["SRS_*.docx", "IHM_*.docx"] },
+    { "name": "Conception", "documents": ["SDD_*.pdf"] }
+  ],
+  "matrices": [
+    { "file": "matrices/Matrice_SRS_vs_SYS.xlsx" },                              // colonne « exigences enfants » présente
+    { "file": "matrices/Matrice_SDD_vs_SRS.pdf", "parent": "SRS_*.docx", "child": "SDD_*.pdf" }  // lien défini à la main
+  ],
+  "tests": {
+    "robot": ["tests/**/*.robot"], "robotResults": ["resultats/**/output.xml"],
+    "reports": [{ "files": "rapports/**/*.pdf" }],
+    "tables": [{ "files": "squash/*.xlsx", "source": "Squash TM (export)" }],
+    "squash": { "url": "https://squash.exemple.fr/squash", "projectName": "Navigation" }
+  }
+}
+```
+
+- **Niveaux** : du plus haut au plus bas ; seule la version la plus récente de chaque document est prise (`allVersions: true` pour toutes). `applicability` (syntaxe du filtre par attributs, par niveau ou globale) : les exigences non applicables n'ont pas à être couvertes.
+- **Matrices de compliance** (`.xlsx`, `.csv`, `.pdf`) : colonnes **identifiant de l'exigence parent** et **statut de couverture** `C`, `PC`, `NC`, `N/A`, `TR` (ou Conforme, Partiellement conforme, Non conforme, Sans objet, Transféré…), détectées d'après les en-têtes et le contenu, ou imposées (`columns`). Le document couvrant est donné par une colonne **exigences enfants** si elle existe, sinon par `child`. Une colonne **version** (ou `SYS-001/2` dans la colonne parent) permet de détecter une couverture d'une version obsolète. **Toutes les autres colonnes** sont affichées et filtrables.
+- **Tests** :
+  - **Robot Framework** : exigences citées dans `[Documentation]` et `[Tags]` des cas de test (et `Force Tags` / `Test Tags`), verdicts lus dans `output.xml` ;
+  - **Squash TM** : API REST (commande **Traçabilité : Définir le jeton Squash TM**, jeton stocké dans le trousseau de VS Code ; ou `username` + mot de passe) ou **export Excel** (`tables`) ;
+  - **rapports PDF** : identifiant du test et verdict sur une même ligne (PASS/FAIL, OK/KO, Réussi/Échec, Bloqué, Non exécuté ; regex réglables `testPattern` / `verdictPattern`).
+
+### Vues
+- **Couverture** : niveaux → documents (taux de couverture) → exigences avec leur statut, puis toute la chaîne en dessous (exigences enfants, statut de la matrice, tests et verdicts). Les tests se parcourent aussi par source.
+- **Incohérences** : exigences non couvertes, absentes de la matrice, couvertes par une version obsolète (matrice, référence ou test), déclarées NC / N/A mais citées, C / PC sans lien, applicabilité contradictoire, identifiants de matrice ou de test introuvables, doublons, statuts illisibles, tests en échec / bloqués / non exécutés, exigences non testées.
+- **Tableau de couverture** (icône tableau) : chaîne des niveaux avec barres de répartition, puis tableau du document choisi (statuts, colonnes des matrices, enfants, tests, incohérences). Filtres par statut, recherche, **filtre par expression** (`Lot = Lot 1; Couverture ~ NC; Responsable ~ Martin` : attributs, colonnes des matrices, `Couverture`, `Statut matrice`, `Test`, `Applicable`, `Niveau`, `Incohérences`), clic sur une cellule pour ajouter une condition, export CSV. Clic sur une exigence, une ligne de matrice ou un test : ouverture à l'endroit concerné.
+
+Les fichiers sont surveillés : la couverture est recalculée à chaque modification. Les matrices et rapports PDF ne sont pas indexés comme spécifications.
+
 ## Limites connues
 - PDF scannés (images) : pas d'OCR.
 - PDF multi-colonnes : l'ordre de lecture dépend du PDF ; essayer `extraction.pdfEngine = pdftotext`.
 - La numérotation automatique Word (listes, titres) n'est pas extraite ; les en-têtes / pieds de page Word sont ignorés.
 - `.doc`, `.odt`, `.rtf` nécessitent LibreOffice (`extraction.libreOfficePath`).
 - Une exigence entièrement contenue dans une seule ligne de tableau multi-colonnes n'est pas découpée.
+- Matrices : le format `.xls` (Excel 97-2003) n'est pas lu, enregistrer en `.xlsx`. Les matrices PDF doivent avoir une ligne d'en-tête de colonnes.
 
 ## Développement
 
@@ -195,12 +238,13 @@ Le mode `diff.granularity = sentence` (défaut) compare phrase par phrase : les 
 src/core/       parseur, modèle de traçabilité, diff — sans dépendance à VS Code
 src/extract/    lecture .docx (ZIP + XML), PDF (PDF.js / pdftotext), LibreOffice
 src/            extension : index, arbre, fournisseurs de langage, commandes
+src/trace/      mode traçabilité : tableaux (xlsx/csv/pdf), matrices, tests (Robot, rapports, Squash), moteur, vues
 src/ui/         panneaux webview (graphe, diff) ; media/ : leur code et styles
 vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 45 tests (parseur, extraction Word/PDF, traçabilité, diff, extension simulée).
+- `npm test` : 58 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

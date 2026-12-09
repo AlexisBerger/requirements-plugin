@@ -2,7 +2,7 @@
   "name": "spec-navigator",
   "displayName": "Spec Navigator — Exigences Word & PDF",
   "description": "Indexe les exigences de spécifications Word/PDF, compare deux versions (diff façon git) et navigue dans la traçabilité entre documents via un graphe.",
-  "version": "1.8.2",
+  "version": "1.9.0",
   "publisher": "spec-navigator",
   "license": "MIT",
   "engines": {
@@ -24,9 +24,11 @@
   ],
   "main": "./src/extension.js",
   "activationEvents": [
+    "onFileSystem:specnav",
+    "onView:specNav.traceCoverage",
     "workspaceContains:**/*.docx",
     "workspaceContains:**/*.pdf",
-    "onFileSystem:specnav"
+    "workspaceContains:.specnav/traceability.json"
   ],
   "contributes": {
     "viewsContainers": {
@@ -35,6 +37,11 @@
           "id": "specNav",
           "title": "Spécifications",
           "icon": "media/icon.svg"
+        },
+        {
+          "id": "specNavTrace",
+          "title": "Traçabilité",
+          "icon": "media/trace.svg"
         }
       ]
     },
@@ -45,12 +52,28 @@
           "name": "Exigences",
           "icon": "media/icon.svg"
         }
+      ],
+      "specNavTrace": [
+        {
+          "id": "specNav.traceCoverage",
+          "name": "Couverture",
+          "icon": "media/trace.svg"
+        },
+        {
+          "id": "specNav.traceIssues",
+          "name": "Incohérences"
+        }
       ]
     },
     "viewsWelcome": [
       {
         "view": "specNav.tree",
         "contents": "Aucune exigence trouvée.\nLes fichiers correspondant à `specNav.files.include` (Word et PDF par défaut) sont indexés automatiquement.\n[Ajouter des spécifications…](command:specNav.addFiles)\n[Configurer les expressions régulières](command:specNav.openSettings)"
+      },
+      {
+        "view": "specNav.traceCoverage",
+        "when": "!specNav.traceConfigured",
+        "contents": "Visualisez la couverture des exigences, de la spécification de plus haut niveau jusqu'aux tests.\nLes niveaux, matrices de compliance et sources de tests se décrivent dans .specnav/traceability.json.\n[Créer la configuration](command:specNav.trace.init)"
       }
     ],
     "commands": [
@@ -157,6 +180,64 @@
         "command": "specNav.showLog",
         "title": "Afficher le journal",
         "category": "Spec"
+      },
+      {
+        "command": "specNav.trace.showDashboard",
+        "title": "Afficher le tableau de couverture",
+        "category": "Traçabilité",
+        "icon": "$(table)"
+      },
+      {
+        "command": "specNav.trace.refresh",
+        "title": "Recalculer la traçabilité",
+        "category": "Traçabilité",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "specNav.trace.filter",
+        "title": "Filtrer la traçabilité…",
+        "category": "Traçabilité",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "specNav.trace.clearFilter",
+        "title": "Effacer le filtre de traçabilité",
+        "category": "Traçabilité",
+        "icon": "$(filter-filled)"
+      },
+      {
+        "command": "specNav.trace.openConfig",
+        "title": "Ouvrir la configuration de traçabilité",
+        "category": "Traçabilité",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "specNav.trace.init",
+        "title": "Créer la configuration de traçabilité",
+        "category": "Traçabilité",
+        "icon": "$(new-file)"
+      },
+      {
+        "command": "specNav.trace.setSquashToken",
+        "title": "Définir le jeton Squash TM",
+        "category": "Traçabilité",
+        "icon": "$(key)"
+      },
+      {
+        "command": "specNav.trace.refreshSquash",
+        "title": "Relire Squash TM",
+        "category": "Traçabilité",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "specNav.trace.openSource",
+        "title": "Ouvrir la source",
+        "category": "Traçabilité"
+      },
+      {
+        "command": "specNav.trace.openTest",
+        "title": "Ouvrir le test",
+        "category": "Traçabilité"
       }
     ],
     "menus": {
@@ -192,6 +273,18 @@
         {
           "command": "specNav.clearAttributeFilter",
           "when": "specNav.attrFilterActive"
+        },
+        {
+          "command": "specNav.trace.openSource",
+          "when": "false"
+        },
+        {
+          "command": "specNav.trace.openTest",
+          "when": "false"
+        },
+        {
+          "command": "specNav.trace.clearFilter",
+          "when": "specNav.traceFilterActive"
         }
       ],
       "view/title": [
@@ -244,6 +337,51 @@
           "command": "specNav.showLog",
           "when": "view == specNav.tree",
           "group": "z@2"
+        },
+        {
+          "command": "specNav.trace.showDashboard",
+          "when": "view == specNav.traceCoverage",
+          "group": "navigation@1"
+        },
+        {
+          "command": "specNav.trace.filter",
+          "when": "view == specNav.traceCoverage && !specNav.traceFilterActive",
+          "group": "navigation@2"
+        },
+        {
+          "command": "specNav.trace.clearFilter",
+          "when": "view == specNav.traceCoverage && specNav.traceFilterActive",
+          "group": "navigation@2"
+        },
+        {
+          "command": "specNav.trace.refresh",
+          "when": "view == specNav.traceCoverage",
+          "group": "navigation@3"
+        },
+        {
+          "command": "specNav.trace.openConfig",
+          "when": "view == specNav.traceCoverage",
+          "group": "navigation@4"
+        },
+        {
+          "command": "specNav.trace.setSquashToken",
+          "when": "view == specNav.traceCoverage",
+          "group": "z@1"
+        },
+        {
+          "command": "specNav.trace.refreshSquash",
+          "when": "view == specNav.traceCoverage",
+          "group": "z@2"
+        },
+        {
+          "command": "specNav.trace.init",
+          "when": "view == specNav.traceCoverage",
+          "group": "z@3"
+        },
+        {
+          "command": "specNav.trace.refresh",
+          "when": "view == specNav.traceIssues",
+          "group": "navigation@1"
         }
       ],
       "view/item/context": [
@@ -291,6 +429,11 @@
           "command": "specNav.showInGraph",
           "when": "view == specNav.tree && viewItem == req",
           "group": "1_nav@1"
+        },
+        {
+          "command": "specNav.trace.showDashboard",
+          "when": "view == specNav.traceCoverage && viewItem == traceDoc",
+          "group": "inline@1"
         }
       ],
       "explorer/context": [
@@ -679,6 +822,12 @@
           "order": 50.9,
           "minimum": 0
         },
+        "specNav.traceability.configFile": {
+          "type": "string",
+          "default": ".specnav/traceability.json",
+          "markdownDescription": "Fichier de configuration du **mode traçabilité** (niveaux de spécification, matrices de compliance, sources de tests), relatif au dossier de l'espace de travail. Commande *Traçabilité : créer la configuration* pour le générer.",
+          "order": 60
+        },
         "specNav.navigation.enableInAllFiles": {
           "type": "boolean",
           "default": true,
@@ -813,6 +962,15 @@
           "highContrast": "#6FC3DF",
           "highContrastLight": "#0F4A85"
         }
+      }
+    ],
+    "jsonValidation": [
+      {
+        "fileMatch": [
+          "**/.specnav/traceability.json",
+          "**/.specnav/*.traceability.json"
+        ],
+        "url": "./schemas/traceability.schema.json"
       }
     ]
   },

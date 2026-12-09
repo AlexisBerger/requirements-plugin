@@ -43,6 +43,8 @@ class SpecIndex {
       const saved = /** @type {string} */ (context.workspaceState.get('specNav.attrFilter', ''));
       if (saved) this.attrFilter = parseFilter(saved);
     } catch { /* filtre enregistré invalide : ignoré */ }
+    /** @type {Set<string>} Fichiers à ne pas indexer comme spécifications (matrices, rapports de test…) */
+    this.excluded = new Set();
     /** @type {Map<string, Spec>} Documents analysés hors index (comparaisons) */
     this.standalone = new Map();
     this.vendorDir = path.join(context.extensionPath, 'vendor', 'pdfjs');
@@ -115,6 +117,19 @@ class SpecIndex {
     return matchesFilter(r, this.attrFilter, this.model.specs.get(/** @type {string} */ (r.specKey))?.name || '');
   }
 
+  /** Fichiers exclus de l'indexation (déclarés par la traçabilité : matrices, rapports) ; réindexe si la liste change. */
+  setExcluded(/** @type {string[]} */ files) {
+    const next = new Set(files.map(f => path.normalize(f)));
+    if (next.size === this.excluded.size && [...next].every(f => this.excluded.has(f))) return;
+    this.excluded = next;
+    for (const k of [...this.model.specs.keys()]) {
+      const sp = this.model.specs.get(k);
+      if (sp && next.has(path.normalize(sp.path)) && !sp.external) this.model.removeSpec(k);
+    }
+    this.model.rebuild();
+    this._onDidChange.fire();
+  }
+
   get externalFiles() {
     return /** @type {string[]} */ (this.context.workspaceState.get('specNav.externalFiles', []));
   }
@@ -175,7 +190,7 @@ class SpecIndex {
         const external = this.externalFiles.map(s => vscode.Uri.parse(s));
         /** @type {Map<string, { uri: vscode.Uri, external: boolean }>} */
         const all = new Map();
-        for (const u of found) all.set(u.toString(), { uri: u, external: false });
+        for (const u of found) if (!this.excluded.has(path.normalize(u.fsPath))) all.set(u.toString(), { uri: u, external: false });
         for (const u of external) if (!all.has(u.toString())) all.set(u.toString(), { uri: u, external: true });
 
         for (const k of [...this.model.specs.keys()]) if (!all.has(k)) this.model.removeSpec(k);

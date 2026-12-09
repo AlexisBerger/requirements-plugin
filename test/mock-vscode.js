@@ -31,6 +31,15 @@ class Uri {
   static joinPath(u, ...p) { return new Uri(u.scheme, path.posix.join(u.path, ...p), u.query); }
   with(c) { return new Uri(c.scheme ?? this.scheme, c.path ?? this.path, c.query ?? this.query); }
 }
+class RelativePattern { constructor(base, pattern) { this.baseUri = base.uri || base; this.base = this.baseUri.fsPath || String(base); this.pattern = pattern; } }
+/** Fichiers d'un dossier (récursif) correspondant à un motif glob relatif. */
+function globFiles(base, pattern) {
+  const { matchesGlob } = require('../src/core/fileOverrides');
+  const out = [];
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p); } else out.push(p); } };
+  if (fs.existsSync(base)) walk(base);
+  return out.filter(f => matchesGlob(pattern, path.relative(base, f).split(path.sep).join('/')));
+}
 class Position { constructor(line, character) { this.line = line; this.character = character; } }
 class Range {
   constructor(a, b, c, d) { if (a instanceof Position) { this.start = a; this.end = b; } else { this.start = new Position(a, b); this.end = new Position(c, d); } }
@@ -69,7 +78,7 @@ function config() {
 
 const sub = () => ({ dispose() {} });
 const vscode = {
-  EventEmitter, Disposable, Uri, Position, Range, Selection, Location, Hover, MarkdownString, ThemeIcon, ThemeColor, TreeItem,
+  EventEmitter, Disposable, Uri, RelativePattern, Position, Range, Selection, Location, Hover, MarkdownString, ThemeIcon, ThemeColor, TreeItem,
   DocumentSymbol, SymbolInformation, CodeLens, Diagnostic,
   TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
   SymbolKind: { Key: 19, Property: 6 },
@@ -79,7 +88,7 @@ const vscode = {
   workspace: {
     workspaceFolders: [{ uri: Uri.file(path.join(__dirname, '..', 'examples')), name: 'examples', index: 0 }],
     getConfiguration: () => config(),
-    findFiles: async () => state.files.map(f => Uri.file(f)),
+    findFiles: async inc => (inc instanceof RelativePattern ? globFiles(inc.base, inc.pattern) : state.files).map(f => Uri.file(f)),
     fs: {
       stat: async u => { const s = fs.statSync(u.fsPath); return { mtime: s.mtimeMs, size: s.size }; },
       writeFile: async (u, b) => fs.writeFileSync(u.fsPath, b)
@@ -148,7 +157,8 @@ const vscode = {
     executeCommand: async (id, ...args) => { state.messages.push(['exec', id]); const f = state.commands.get(id); return f ? f(...args) : undefined; }
   },
   env: { openExternal: async u => { state.messages.push(['openExternal', u.toString()]); return true; } },
-  __state: state
+  __state: state,
+  __secrets: () => { const m = new Map(); return { get: async k => m.get(k), store: async (k, v) => { m.set(k, v); }, delete: async k => { m.delete(k); }, onDidChange: sub, _map: m }; }
 };
 
 module.exports = vscode;

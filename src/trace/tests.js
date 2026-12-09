@@ -1,0 +1,310 @@
+// @ts-check
+'use strict';
+
+/**
+ * Sources de tests : Robot Framework (.robot + output.xml), rapports de test PDF (id + verdict),
+ * export Excel / CSV de Squash TM (ou tout tableau de tests) et API REST de Squash TM.
+ *
+ * @typedef {'PASS'|'FAIL'|'BLOCKED'|'NOT_RUN'|'NA'} Verdict
+ * @typedef {{ verdict: Verdict, raw: string, source: string, file?: string, line?: number, date?: string }} Result
+ * @typedef {{
+ *   key: string, id: string, name: string, source: string, file?: string, line?: number, url?: string,
+ *   reqs: { id: string, version?: string }[], results: Result[], description?: string
+ * }} TestCase
+ */
+
+const { fold } = require('../core/attrFilter');
+const { extractIds, headerMatches } = require('./matrix');
+const { decodeXml } = require('../extract/docx');
+
+/** Verdict normalisé, ou null. */
+function normalizeVerdict(/** @type {string} */ raw) {
+  const s = fold(raw).replace(/[\s_-]+/g, ' ').trim();
+  if (/^(pass(ed)?|ok|success(ful)?|reussi|succes|conforme|passe)$/.test(s)) return 'PASS';
+  if (/^(fail(ed|ure)?|ko|nok|echec|echoue|error|erreur|non conforme)$/.test(s)) return 'FAIL';
+  if (/^(blocked|bloque)$/.test(s)) return 'BLOCKED';
+  if (/^(not run|not executed|skip(ped)?|non (execute|joue)|ready|running|a executer|untestable|non testable|todo|pending)$/.test(s)) return 'NOT_RUN';
+  if (/^(n ?a|not applicable|non applicable|settled|sans objet)$/.test(s.replace(/\//g, ' '))) return 'NA';
+  return null;
+}
+
+/** Gravité d'un verdict (pour retenir le plus défavorable). */
+const VERDICT_RANK = { FAIL: 5, BLOCKED: 4, NOT_RUN: 3, NA: 1, PASS: 2 };
+
+const DEFAULT_TEST_ID = '^(?<id>[A-Za-z][A-Za-z0-9]*(?:[-_.][A-Za-z0-9]+)*[-_.]\\d+)';
+
+/** Identifiant d'un test à partir de son nom (préfixe « TC-012 »), sinon le nom entier. */
+function testIdOf(/** @type {string} */ name, /** @type {RegExp} */ testIdRe) {
+  const m = testIdRe.exec(name.trim());
+  return m ? ((m.groups && m.groups.id) || m[1] || m[0]) : name.trim();
+}
+
+// ---------------------------------------------------------------------------
+// Robot Framework
+// ---------------------------------------------------------------------------
+
+/**
+ * Cas de test d'un fichier .robot. Les exigences couvertes sont les identifiants cités dans
+ * [Documentation] (et [Tags], ainsi que Test Tags / Force Tags de la suite).
+ * @param {string} text @param {string} file
+ * @param {{ idRe: RegExp, testIdRe: RegExp, knownIds?: (text: string) => { id: string, version?: string }[] }} o
+ * @returns {TestCase[]}
+ */
+function parseRobot(text, file, o) {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  /** @type {TestCase[]} */ const tests = [];
+  let section = '', suiteTags = '';
+  /** @type {(TestCase & { doc: string[], tags: string[] }) | null} */ let cur = null;
+  let lastSetting = '';
+  const cellsOf = (/** @type {string} */ l) => l.includes('\t') || / {2,}/.test(l)
+    ? l.split(/\t| {2,}| \| /).map(c => c.trim()).filter(c => c !== '' && c !== '|')
+    : [l.trim()];
+  const finish = () => {
+    if (!cur) return;
+    const doc = cur.doc.join('\n').trim();
+    const src = doc + '\n' + cur.tags.join(' ') + '\n' + suiteTags;
+    const ids = [...extractIds(src, o.idRe), ...(o.knownIds ? o.knownIds(src) : [])];
+    const seen = new Set();
+    cur.reqs = ids.filter(r => { const k = r.id + '/' + (r.version || ''); if (seen.has(k)) return false; seen.add(k); return true; });
+    cur.description = doc;
+    const { doc: _d, tags: _t, ...tc } = cur;
+    tests.push(tc);
+    cur = null;
+  };
+  lines.forEach((raw, i) => {
+    const l = raw.replace(/\s+$/, '');
+    const sec = /^\*+\s*([^*]+?)\s*\**$/.exec(l);
+    if (sec) { finish(); section = fold(sec[1]); return; }
+    if (!l.trim() || /^\s*#/.test(l)) return;
+    if (/^settings?$|^parametres?$/.test(section)) {
+      const c = cellsOf(l);
+      if (/^(test tags|force tags|default tags)$/i.test(c[0] || '')) suiteTags += ' ' + c.slice(1).join(' ');
+      return;
+    }
+    if (!/^(test cases?|tasks?|cas de tests?)$/.test(section)) return;
+    if (!/^\s/.test(l)) {
+      finish();
+      const name = l.split(/\t| {2,}/)[0].trim();
+      cur = { key: `robot:${file}#${name}`, id: testIdOf(name, o.testIdRe), name, source: 'Robot Framework', file, line: i, reqs: [], results: [], doc: [], tags: [] };
+      lastSetting = '';
+      return;
+    }
+    if (!cur) return;
+    const c = cellsOf(l);
+    if (c[0] === '...') {
+      if (lastSetting === 'doc') cur.doc.push(c.slice(1).join(' '));
+      else if (lastSetting === 'tags') cur.tags.push(...c.slice(1));
+      return;
+    }
+    const s = (c[0] || '').toLowerCase();
+    if (s === '[documentation]') { lastSetting = 'doc'; cur.doc.push(c.slice(1).join(' ')); }
+    else if (s === '[tags]') { lastSetting = 'tags'; cur.tags.push(...c.slice(1)); }
+    else lastSetting = '';
+  });
+  finish();
+  return tests;
+}
+
+/**
+ * Résultats d'exécution Robot (output.xml) : nom du test → verdict.
+ * @param {string} xml @param {string} file
+ * @returns {{ name: string, longname: string, verdict: Verdict, raw: string, date?: string }[]}
+ */
+function parseRobotOutput(xml, file) {
+  void file;
+  const out = [];
+  /** @type {string[]} */ const suites = [];
+  // Les <test> ne s'imbriquent pas ; leur statut est la DERNIÈRE balise <status> du bloc (après les mots-clés)
+  const re = /<suite\b([^>]*?)(\/?)>|<\/suite>|<test\b([^>]*)>([\s\S]*?)<\/test>/g;
+  let m;
+  while ((m = re.exec(xml))) {
+    if (m[0].startsWith('</suite')) { suites.pop(); continue; }
+    if (m[0].startsWith('<suite')) { if (!m[2]) suites.push(decodeXml(/\bname="([^"]*)"/.exec(m[1])?.[1] || '')); continue; }
+    const name = decodeXml(/\bname="([^"]*)"/.exec(m[3])?.[1] || '');
+    const statuses = [...m[4].matchAll(/<status\b([^>]*)>/g)];
+    const last = statuses[statuses.length - 1];
+    const raw = last ? (/\bstatus="([^"]*)"/.exec(last[1])?.[1] || '') : '';
+    const date = last ? (/\b(?:endtime|start)="([^"]*)"/.exec(last[1])?.[1]) : undefined;
+    out.push({ name, longname: [...suites, name].join('.'), verdict: /** @type {Verdict} */ (normalizeVerdict(raw) || 'NOT_RUN'), raw, date });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Rapports de test PDF (ou texte) : id du test + verdict sur une même ligne
+// ---------------------------------------------------------------------------
+
+const DEFAULT_VERDICT = '(?<![A-Za-zÀ-ÿ0-9])(?<verdict>PASS(?:ED)?|FAIL(?:ED|URE)?|OK|KO|NOK|SUCCESS|BLOCKED|BLOQU[ÉE]E?|NOT[ _]RUN|NON[ _]EX[ÉE]CUT[ÉE]|SKIP(?:PED)?|[ÉE]CHEC|R[ÉE]USSI|N/?A)(?![A-Za-zÀ-ÿ0-9])';
+
+/**
+ * @param {string} text texte extrait du rapport
+ * @param {{ testPattern: RegExp, verdictPattern: RegExp, file: string }} o
+ * @returns {{ id: string, verdict: Verdict, raw: string, line: number }[]}
+ */
+function parseReport(text, o) {
+  const out = [];
+  text.split('\n').forEach((line, i) => {
+    o.testPattern.lastIndex = 0; o.verdictPattern.lastIndex = 0;
+    const t = o.testPattern.exec(line);
+    if (!t) return;
+    const id = (t.groups && t.groups.id) || t[1] || t[0];
+    const rest = line.slice(t.index + t[0].length);
+    const v = o.verdictPattern.exec(rest) || o.verdictPattern.exec(line);
+    if (!v) return;
+    const raw = (v.groups && v.groups.verdict) || v[1] || v[0];
+    const verdict = normalizeVerdict(raw);
+    if (verdict) out.push({ id, verdict, raw, line: i });
+  });
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Tableau de tests (export Excel / CSV de Squash TM, ou autre)
+// ---------------------------------------------------------------------------
+
+const TEST_HEADERS = {
+  // Référence fonctionnelle (« TC-012 ») de préférence à l'identifiant technique (« 101 »)
+  ref: /^(tc[ _]?)?(reference|ref)$|^reference du cas de test$/,
+  id: /^(test )?(case )?id$|^tc[ _]id$|^identifiant( du test)?$/,
+  name: /^(tc[ _]?)?(name|nom|intitule|libelle)$|^(test case|cas de test)( name)?$|^nom du (cas de )?test$/,
+  reqs: /exigence|requirement|req[ _]?(ref|id|path)?s?$|^(tc[ _])?verified|couvert|coverage|couverture/,
+  verdict: /statut d'execution|execution[ _]?status|^(tc[ _])?(last[ _])?(execution[ _])?status$|^statut$|resultat|verdict|result/
+};
+
+/**
+ * @param {import('./tables').Sheet[]} sheets
+ * @param {{ columns?: { id?: string, name?: string, reqs?: string, verdict?: string }, sheet?: string, file: string, source?: string }} cfg
+ * @param {RegExp} idRe @param {RegExp} testIdRe
+ * @returns {TestCase[]}
+ */
+function parseTestTable(sheets, cfg, idRe, testIdRe) {
+  const names = cfg.columns || {};
+  const cand = cfg.sheet ? sheets.filter(s => fold(s.name) === fold(cfg.sheet || '')) : sheets;
+  for (const sh of cand) {
+    for (let h = 0; h < Math.min(sh.rows.length, 30); h++) {
+      const hdr = (sh.rows[h] || []).map(String);
+      const find = (/** @type {keyof typeof TEST_HEADERS} */ k, /** @type {number[]} */ ex = []) => names[k]
+        ? hdr.findIndex(c => headerMatches(c, /** @type {string} */ (names[k])))
+        : hdr.findIndex((c, j) => !ex.includes(j) && TEST_HEADERS[k].test(fold(c)));
+      const ref = names.id ? -1 : find('ref');
+      const id = ref >= 0 ? ref : find('id'), name = find('name', [id]), reqs = find('reqs', [id, name]), verdict = find('verdict', [id, name, reqs]);
+      if ((id < 0 && name < 0) || reqs < 0) continue;
+      /** @type {Map<string, TestCase>} */ const byKey = new Map();
+      for (let r = h + 1; r < sh.rows.length; r++) {
+        const row = sh.rows[r] || [];
+        const nm = (name >= 0 ? row[name] : '') || '';
+        const tid = (id >= 0 ? row[id] : '') || testIdOf(nm, testIdRe);
+        if (!tid && !nm) continue;
+        const key = `${cfg.source || 'table'}:${cfg.file}#${tid || nm}`;
+        // Une ligne par couple test / exigence possible : on regroupe
+        const tc = byKey.get(key) || { key, id: tid || nm, name: nm || tid, source: cfg.source || 'Tableau de tests', file: cfg.file, line: r, reqs: [], results: [] };
+        byKey.set(key, tc);
+        for (const q of extractIds(row[reqs] || '', idRe)) if (!tc.reqs.some(x => x.id === q.id && x.version === q.version)) tc.reqs.push(q);
+        const raw = verdict >= 0 ? (row[verdict] || '').trim() : '';
+        const v = raw ? normalizeVerdict(raw) : null;
+        if (v && !tc.results.some(x => x.raw === raw)) tc.results.push({ verdict: v, raw, source: cfg.source || 'Tableau de tests', file: cfg.file, line: r });
+      }
+      return [...byKey.values()];
+    }
+  }
+  return [];
+}
+
+// ---------------------------------------------------------------------------
+// API REST de Squash TM
+// ---------------------------------------------------------------------------
+
+const SQUASH_STATUS = { SUCCESS: 'PASS', WARNING: 'PASS', FAILURE: 'FAIL', ERROR: 'FAIL', BLOCKED: 'BLOCKED', READY: 'NOT_RUN', RUNNING: 'NOT_RUN', UNTESTABLE: 'NA', SETTLED: 'NA', CANCELLED: 'NOT_RUN', SKIPPED: 'NOT_RUN' };
+
+/**
+ * Lit les cas de test d'un projet Squash TM, leurs exigences vérifiées et leurs derniers statuts d'exécution.
+ * @param {{ url: string, projectId?: number, projectName?: string, iterations?: number[], pageSize?: number }} cfg
+ * @param {{ token?: string, username?: string, password?: string }} auth
+ * @param {RegExp} idRe @param {RegExp} testIdRe
+ * @param {(url: string, init: any) => Promise<any>} [fetchFn] fetch (injectable pour les tests)
+ * @returns {Promise<{ tests: TestCase[], warnings: string[] }>}
+ */
+async function fetchSquash(cfg, auth, idRe, testIdRe, fetchFn = /** @type {any} */ (globalThis.fetch)) {
+  if (!fetchFn) throw new Error('fetch indisponible dans cette version de VS Code.');
+  const base = cfg.url.replace(/\/+$/, '').replace(/\/api\/rest\/latest$/, '') + '/api/rest/latest';
+  const headers = { Accept: 'application/json' };
+  if (auth.token) headers.Authorization = `Bearer ${auth.token}`;
+  else if (auth.username) headers.Authorization = 'Basic ' + Buffer.from(`${auth.username}:${auth.password || ''}`).toString('base64');
+  const warnings = [];
+  const get = async (/** @type {string} */ p) => {
+    const res = await fetchFn(base + p, { headers });
+    if (res.status === 401 || res.status === 403) throw new Error(`Squash TM : accès refusé (${res.status}). Vérifiez le jeton (commande « Traçabilité : jeton Squash TM »).`);
+    if (!res.ok) throw new Error(`Squash TM : ${res.status} sur ${p}`);
+    return res.json();
+  };
+  const all = async (/** @type {string} */ p, /** @type {string} */ key) => {
+    const items = [];
+    const size = cfg.pageSize || 200;
+    for (let page = 0; page < 500; page++) {
+      const j = await get(`${p}${p.includes('?') ? '&' : '?'}page=${page}&size=${size}`);
+      items.push(...((j._embedded && j._embedded[key]) || []));
+      const pg = j.page;
+      if (!pg || page + 1 >= pg.totalPages) break;
+    }
+    return items;
+  };
+  let projectId = cfg.projectId;
+  if (!projectId && cfg.projectName) {
+    const j = await get(`/projects?projectName=${encodeURIComponent(cfg.projectName)}`);
+    projectId = j.id || (j._embedded?.projects || []).find((/** @type {any} */ p) => p.name === cfg.projectName)?.id;
+    if (!projectId) throw new Error(`Squash TM : projet « ${cfg.projectName} » introuvable.`);
+  }
+  if (!projectId) throw new Error('Squash TM : précisez projectId ou projectName.');
+
+  const cases = await all(`/projects/${projectId}/test-cases?fields=name,reference,verified_requirements`, 'test-cases');
+  /** @type {Map<number, { reference?: string, name?: string, version_number?: number }>} */ const reqCache = new Map();
+  const reqVersion = async (/** @type {number} */ id) => {
+    if (!reqCache.has(id)) {
+      try { reqCache.set(id, await get(`/requirement-versions/${id}`)); } catch (e) { warnings.push(String(/** @type {Error} */ (e).message)); reqCache.set(id, {}); }
+    }
+    return /** @type {any} */ (reqCache.get(id));
+  };
+  /** @type {Map<number, TestCase>} */ const byId = new Map();
+  for (const c of cases) {
+    const name = c.name || '';
+    const id = (c.reference || '').trim() || testIdOf(name, testIdRe);
+    /** @type {TestCase} */
+    const tc = { key: `squash:${c.id}`, id, name, source: 'Squash TM', url: `${cfg.url.replace(/\/+$/, '')}/test-case-workspace/test-case/detail/${c.id}/content`, reqs: [], results: [] };
+    for (const rv of c.verified_requirements || []) {
+      const d = await reqVersion(rv.id);
+      const text = `${d.reference || ''} ${d.name || rv.name || ''}`;
+      const ids = extractIds(text, idRe);
+      // Version de l'exigence couverte : version Squash si l'identifiant n'en cite pas
+      for (const q of ids.slice(0, 1)) tc.reqs.push(q.version ? q : (d.version_number ? { id: q.id, version: String(d.version_number), squashVersion: true } : q));
+      if (!ids.length) warnings.push(`Squash TM : exigence « ${d.reference || d.name || rv.id} » (cas de test ${id}) sans identifiant reconnu.`);
+    }
+    byId.set(c.id, tc);
+  }
+  // Derniers statuts d'exécution : itérations indiquées, sinon toutes celles des campagnes du projet
+  let iterations = cfg.iterations || [];
+  if (!iterations.length) {
+    try {
+      const campaigns = await all(`/projects/${projectId}/campaigns`, 'campaigns');
+      for (const camp of campaigns) {
+        const its = await all(`/campaigns/${camp.id}/iterations`, 'iterations');
+        iterations.push(...its.map((/** @type {any} */ i) => i.id));
+      }
+    } catch (e) { warnings.push(`Squash TM : campagnes non lues (${/** @type {Error} */ (e).message}).`); }
+  }
+  for (const it of iterations) {
+    const items = await all(`/iterations/${it}/test-plan`, 'test-plan');
+    for (const item of items) {
+      const tcRef = item.referenced_test_case || item.test_case;
+      const tc = tcRef && byId.get(tcRef.id);
+      if (!tc) continue;
+      const raw = item.execution_status || '';
+      tc.results.push({ verdict: /** @type {Verdict} */ (SQUASH_STATUS[raw] || normalizeVerdict(raw) || 'NOT_RUN'), raw, source: `Squash TM (itération ${it})`, date: item.last_executed_on || undefined });
+    }
+  }
+  return { tests: [...byId.values()], warnings };
+}
+
+module.exports = {
+  parseRobot, parseRobotOutput, parseReport, parseTestTable, fetchSquash,
+  normalizeVerdict, testIdOf, VERDICT_RANK, DEFAULT_TEST_ID, DEFAULT_VERDICT, SQUASH_STATUS
+};

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.0
+- **Mode traçabilité** : nouveau conteneur **Traçabilité** dans la barre d'activité (vues *Couverture* et *Incohérences*) et **tableau de couverture**.
+  - Plusieurs niveaux de spécification, chacun avec plusieurs documents, décrits dans `.specnav/traceability.json` (commande de création, schéma JSON).
+  - Matrices de compliance **Excel, CSV ou PDF** : identifiant parent + statut `C` / `PC` / `NC` / `N/A` / `TR`, exigences enfants par colonne ou par lien défini dans la configuration ; les autres colonnes sont affichées et filtrables.
+  - Tests **Robot Framework** (exigences dans la documentation / les tags, verdicts de `output.xml`), **Squash TM** (API REST avec jeton dans le trousseau, ou export Excel), **rapports PDF** (identifiant + verdict).
+  - Détection des exigences non couvertes, couvertes par une version obsolète, des statuts contradictoires, des problèmes d'applicabilité, des identifiants inconnus, des tests en échec ou absents.
+- Rapports de test : verdicts accentués (`Échec`, `Bloqué`) reconnus.
+
 ## 1.8.2
 - Texte extrait : espace de 6 px entre la barre verticale de chaque exigence et le texte (réglable : `specNav.display.barSpacing`).
 

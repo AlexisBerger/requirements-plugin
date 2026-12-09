@@ -82,8 +82,9 @@ function loadPdfjs(/** @type {string} */ vendorDir) {
 }
 
 /**
- * @typedef {{ text: string, top?: number, fromTop?: number, fromBottom?: number }} PageLine
- *   top : position verticale relative (0 = haut de page, 1 = bas) ; fromTop / fromBottom : distance au bord en points
+ * @typedef {{ text: string, top?: number, fromTop?: number, fromBottom?: number, cells?: { x: number, text: string }[] }} PageLine
+ *   top : position verticale relative (0 = haut de page, 1 = bas) ; fromTop / fromBottom : distance au bord en points ;
+ *   cells : segments de la ligne séparés par un grand blanc (colonnes de tableau), avec leur abscisse
  * @typedef {{ lines: PageLine[], height?: number }} Page
  */
 
@@ -115,10 +116,12 @@ async function pdfjsPages(buf, vendorDir) {
       const tc = await page.getTextContent();
       /** @type {PageLine[]} */ const lines = [];
       let line = '', lastY = /** @type {number|null} */ (null), lastEnd = /** @type {number|null} */ (null), vy = 0;
+      /** @type {number[]} */ let cellX = [];
       const flush = () => {
         const text = line.replace(/\s+$/, '');
-        lines.push({ text, top: vp.height ? vy / vp.height : undefined, fromTop: vy, fromBottom: vp.height - vy });
-        line = ''; lastY = null; lastEnd = null;
+        const cells = text.split('\t').map((t, i) => ({ x: cellX[i] ?? cellX[cellX.length - 1] ?? 0, text: t.trim() }));
+        lines.push({ text, top: vp.height ? vy / vp.height : undefined, fromTop: vy, fromBottom: vp.height - vy, cells });
+        line = ''; lastY = null; lastEnd = null; cellX = [];
       };
       for (const it of tc.items) {
         if (!('str' in it)) continue;
@@ -138,6 +141,7 @@ async function pdfjsPages(buf, vendorDir) {
         else if (lastEnd !== null && x - lastEnd > h * 2 && line.trim() && !/\t$/.test(line)) line = line.replace(/\s+$/, '') + '\t';
         else if (lastEnd !== null && x - lastEnd > h * 0.2 && !/\s$/.test(line) && !/^\s/.test(it.str)) line += ' ';
         if (!line) vy = vp.convertToViewportPoint(x, y)[1];
+        if (!line || /\t$/.test(line)) cellX.push(x);
         line += it.str;
         lastY = y; lastEnd = x + (it.width || 0);
         if (it.hasEOL) flush();

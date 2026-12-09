@@ -1,0 +1,52 @@
+{
+  "levels": [
+    {
+      "name": "Système",
+      "documents": [
+        "SYS_*.docx"
+      ],
+      "applicability": "Applicabilité != Non"
+    },
+    {
+      "name": "Logiciel",
+      "documents": [
+        "SRS_*.docx"
+      ]
+    },
+    {
+      "name": "Conception",
+      "documents": [
+        "SDD_*.pdf"
+      ]
+    }
+  ],
+  "matrices": [
+    {
+      "file": "tracabilite/matrices/Matrice_SRS_vs_SYS.xlsx"
+    },
+    {
+      "file": "tracabilite/matrices/Matrice_SDD_vs_SRS.pdf",
+      "parent": "SRS_*.docx",
+      "child": "SDD_*.pdf"
+    }
+  ],
+  "tests": {
+    "robot": [
+      "tracabilite/tests/**/*.robot"
+    ],
+    "robotResults": [
+      "tracabilite/resultats/**/output.xml"
+    ],
+    "reports": [
+      {
+        "files": "tracabilite/rapports/**/*.pdf"
+      }
+    ],
+    "tables": [
+      {
+        "files": "tracabilite/squash/*.xlsx",
+        "source": "Squash TM (export)"
+      }
+    ]
+  }
+}

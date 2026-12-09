@@ -232,7 +232,7 @@ test('docx : paragraphes, tableaux, tabulations, texte supprimé ignoré', () =>
 
 const specs = {};
 test('extraction des exemples Word et PDF (PDF.js)', async () => {
-  for (const f of fs.readdirSync(EX)) {
+  for (const f of fs.readdirSync(EX).filter(f => /\.(docx|pdf)$/i.test(f))) {
     specs[f] = await extractText(path.join(EX, f), { vendorDir: VENDOR, pdfEngine: 'pdfjs' });
     assert.ok(specs[f].includes('[ReqEnd]'), f);
   }
@@ -524,8 +524,8 @@ test('coloration : rôles des parties d\'une exigence', () => {
 let ext, vs;
 test('extension : activation et indexation', async () => {
   vs = require('vscode');
-  vs.__state.files = fs.readdirSync(EX).map(f => path.join(EX, f));
-  const context = { subscriptions: [], extensionPath: ROOT, extensionUri: vs.Uri.file(ROOT), workspaceState: { get: (k, d) => d, update: async () => {} } };
+  vs.__state.files = fs.readdirSync(EX).filter(f => /\.(docx|pdf)$/i.test(f)).map(f => path.join(EX, f));
+  const context = { subscriptions: [], secrets: vs.__secrets(), extensionPath: ROOT, extensionUri: vs.Uri.file(ROOT), workspaceState: { get: (k, d) => d, update: async () => {} } };
   ext = require('../src/extension').activate(context);
   await ext.index.ready;
   const m = ext.index.model;
@@ -789,6 +789,8 @@ test('extension : changement de regex → ré-analyse sans ré-extraction', asyn
   const errors = vs.__state.messages.filter(m => m[0] === 'error');
   assert.deepStrictEqual(errors, []);
 });
+
+require('./trace-tests')(test, { ROOT, EX, VENDOR, ctx: () => ({ ext, vs }) });
 
 (async () => {
   let ok = 0, ko = 0;

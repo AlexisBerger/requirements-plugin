@@ -12,6 +12,7 @@ const { setting } = require('./config');
 const { SETTINGS } = require('./configSchema');
 const { parseFilter, attributeInventory, quoteValue } = require('./core/attrFilter');
 const { specFamily } = require('./core/model');
+const { registerTraceability } = require('./trace/register');
 
 /**
  * @typedef {import('./core/model').Spec} Spec
@@ -349,12 +350,15 @@ function activate(context) {
   cmd('specNav.openSettings', () => vscode.commands.executeCommand('workbench.action.openSettings', 'specNav.'));
   cmd('specNav.showLog', () => log.show());
 
+  // --- Mode traçabilité (conteneur « Traçabilité » de la barre d'activité) ----------
+  const trace = registerTraceability(context, index, log);
+
   // --- Démarrage ------------------------------------------------------------------
   index.watch();
   vscode.commands.executeCommand('setContext', 'specNav.attrFilterActive', !!index.attrFilter);
   if (setting('files.indexOnStartup')) index.refresh();
 
-  return { index };
+  return { index, trace };
 }
 
 function deactivate() { /* rien */ }

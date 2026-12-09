@@ -64,25 +64,25 @@ d = new_doc('Spécification Système — Navigateur embarqué', 'Référence : S
 d.add_heading('1. Exigences fonctionnelles', 1)
 req(d, 'SYS-001/1', 'Calcul d\'itinéraire',
     'Le système doit calculer un itinéraire entre une position de départ et une destination saisie par l\'utilisateur.',
-    [('Priorité', 'Haute'), ('Statut', 'Validé'), ('Vérification', 'Test')])
+    [('Priorité', 'Haute'), ('Statut', 'Validé'), ('Vérification', 'Test'), ('Applicabilité', 'Oui')])
 req(d, 'SYS-002/2', 'Positionnement',
     ['Le système doit déterminer sa position avec une précision horizontale meilleure que 3 m dans 95 % des cas.',
      'Note : la précision est mesurée en roulage,',
      'hors tunnels et parkings souterrains (voir SYS-001/1).'],
-    [('Priorité', 'Haute'), ('Statut', 'Validé'), ('Vérification', 'Analyse')])
+    [('Priorité', 'Haute'), ('Statut', 'Validé'), ('Vérification', 'Analyse'), ('Applicabilité', 'Oui')])
 req(d, 'SYS-003/1', 'Guidage vocal',
     'Le système doit annoncer vocalement chaque manœuvre au moins 200 m avant celle-ci.',
-    [('Priorité', 'Moyenne'), ('Statut', 'Validé'), ('Vérification', 'Démonstration')])
+    [('Priorité', 'Moyenne'), ('Statut', 'Validé'), ('Vérification', 'Démonstration'), ('Applicabilité', 'Oui')])
 req(d, 'SYS-004/1', 'Disponibilité',
     'Le système doit être opérationnel moins de 10 s après la mise sous tension.',
-    [('Priorité', 'Haute'), ('Statut', 'En revue'), ('Vérification', 'Test')])
+    [('Priorité', 'Haute'), ('Statut', 'En revue'), ('Vérification', 'Test'), ('Applicabilité', 'Oui')])
 d.add_heading('2. Exigences d\'interface', 1)
 req(d, 'SYS-005/1', 'Mise à jour cartographique',
     'Le système doit permettre la mise à jour des cartes via une liaison USB ou Wi-Fi.',
-    [('Priorité', 'Basse'), ('Statut', 'Validé'), ('Vérification', 'Inspection')])
+    [('Priorité', 'Basse'), ('Statut', 'Validé'), ('Vérification', 'Inspection'), ('Applicabilité', 'Oui')])
 req(d, 'SYS-006/1', 'Sécurité des données',
     'Les données de trajets de l\'utilisateur doivent être chiffrées au repos. Voir aussi SYS-005 pour les mises à jour.',
-    [('Priorité', 'Haute'), ('Statut', 'Validé'), ('Vérification', 'Inspection')])
+    [('Priorité', 'Haute'), ('Statut', 'Validé'), ('Vérification', 'Inspection'), ('Applicabilité', 'Non')])
 save(d, 'SYS_Spec_v1.0.docx')
 
 # ---------------------------------------------------------------- Logiciel v1

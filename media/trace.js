@@ -1,0 +1,169 @@
+// Tableau de couverture — webview
+(function () {
+  'use strict';
+  const vscode = acquireVsCodeApi();
+  const app = document.getElementById('app');
+  const saved = vscode.getState() || {};
+  let D = null;
+  let statusFilter = new Set(saved.statusFilter || []);   // vide = tous
+  let query = '';
+  let filterUids = null, filterError = '', expr = '';
+
+  const ORDER_COV = ['C', 'PC', 'TR', 'LINK', 'NC', 'NA', 'NONE'];
+  const ORDER_TEST = ['PASS', 'FAIL', 'BLOCKED', 'NOT_RUN', 'UNTESTED', 'NA_TEST'];
+  const SHORT = { C: 'C', PC: 'PC', NC: 'NC', NA: 'N/A', TR: 'TR', LINK: 'Liée', NONE: 'Non couverte', PASS: 'Réussi', FAIL: 'Échec', BLOCKED: 'Bloqué', NOT_RUN: 'Non exécuté', UNTESTED: 'Non testée', NA_TEST: 'N/A' };
+  const VERDICT_ICON = { PASS: '✔', FAIL: '✘', BLOCKED: '⏸', NOT_RUN: '○', NA: '⊘' };
+
+  /** Condition de filtre pour une cellule : égalité pour une valeur courte, « contient » pour un texte long. */
+  const condFor = (col, value) => {
+    const v = String(value).split(' | ')[0].replace(/[;|]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (v.length <= 30) return `${col} = ${v}`;
+    const cut = v.slice(0, 30);
+    return `${col} ~ ${cut.slice(0, cut.lastIndexOf(' ') > 10 ? cut.lastIndexOf(' ') : 30)}`;
+  };
+  /** Statut affiché d'une ligne (non applicable → N/A). */
+  const keyOf = r => r.applicable ? r.status : (r.isLeaf ? 'NA_TEST' : 'NA');
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const persist = () => vscode.setState({ statusFilter: [...statusFilter] });
+
+  window.addEventListener('message', e => {
+    const m = e.data;
+    if (m.type === 'empty') { app.innerHTML = `<div class="empty">${esc(m.message)}</div>`; return; }
+    if (m.type === 'filterResult') {
+      filterUids = m.uids ? new Set(m.uids) : null; filterError = m.error || '';
+      const f = document.activeElement && document.activeElement.id === 'expr';
+      const pos = f ? document.activeElement.selectionStart : 0;
+      render();
+      if (f) { const x = document.getElementById('expr'); x.focus(); x.setSelectionRange(pos, pos); }
+      return;
+    }
+    if (m.type !== 'data') return;
+    D = m;
+    expr = m.filter.expr || '';
+    filterUids = m.filter.uids ? new Set(m.filter.uids) : null;
+    filterError = m.filter.error || '';
+    render();
+  });
+
+  /** Barre empilée des statuts d'un document. */
+  function bar(counts, order, total) {
+    if (!total) return '<div class="bar empty"></div>';
+    return `<div class="bar">${order.filter(k => counts[k]).map(k =>
+      `<span class="seg s-${k}" style="width:${(100 * counts[k] / total).toFixed(2)}%" title="${esc(D.labels[k] || k)} : ${counts[k]}"></span>`).join('')}</div>`;
+  }
+
+  function overview() {
+    const cols = D.levels.map((lv, i) => {
+      const docs = lv.docs.map(d => {
+        const st = D.stats.find(s => s.doc === d.key) || { counts: {}, applicable: 0, notApplicable: 0, total: 0 };
+        const leaf = i === D.levels.length - 1;
+        const order = leaf ? ORDER_TEST : ORDER_COV;
+        const ok = ['C', 'PC', 'TR', 'LINK', 'PASS'].reduce((a, k) => a + (st.counts[k] || 0), 0);
+        const den = st.applicable - (st.counts.NA || 0) - (st.counts.NA_TEST || 0);
+        const pct = den > 0 ? Math.round(100 * ok / den) : 0;
+        return `<button class="doc${d.key === D.selected ? ' sel' : ''}" data-doc="${esc(d.key)}" title="${esc(d.name)}">
+          <span class="dname">${esc(d.name.split(/[\\/]/).pop())}</span>
+          <span class="dpct">${pct} %</span>
+          ${bar(st.counts, order, st.applicable)}
+          <span class="dsub">${st.total} exig.${st.notApplicable ? ` · ${st.notApplicable} non applic.` : ''}</span>
+        </button>`;
+      }).join('');
+      return `<div class="lvl"><div class="lname">${i + 1}. ${esc(lv.name)}</div>${docs || '<div class="muted">aucun document</div>'}</div>`;
+    });
+    const vt = D.verdicts || {};
+    cols.push(`<div class="lvl tests"><div class="lname">${D.levels.length + 1}. ${esc(D.testsName)}</div>
+      <div class="doc static"><span class="dname">${D.testsCount} test(s)</span>${bar(vt, ['PASS', 'FAIL', 'BLOCKED', 'NOT_RUN', 'NA'], D.testsCount)}
+      <span class="dsub">${['PASS', 'FAIL', 'BLOCKED', 'NOT_RUN'].filter(k => vt[k]).map(k => `${SHORT[k]} ${vt[k]}`).join(' · ')}</span></div></div>`);
+    return `<div class="chain">${cols.join('<div class="arrow">→</div>')}</div>`;
+  }
+
+  function legend(order) {
+    return order.map(k => `<button class="chip f-${k}${statusFilter.has(k) ? ' on' : ''}" data-status="${k}" title="${esc(D.labels[k] || k)}"><span class="sw s-${k}"></span>${esc(SHORT[k])} <b>${D.rows.filter(r => keyOf(r) === k).length}</b></button>`).join('');
+  }
+
+  const visible = r => {
+    const st = keyOf(r);
+    if (statusFilter.size && !statusFilter.has(st)) return false;
+    if (filterUids && !filterUids.has(r.uid)) return false;
+    if (query) {
+      const hay = [r.id, r.title, ...Object.values(r.extra), ...r.children.map(c => c.id), ...r.tests.map(t => t.id + ' ' + t.name), ...r.issues.map(i => i.message)].join(' ').toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  };
+
+  function table() {
+    const leaf = D.rows.length && D.rows[0].isLeaf;
+    const rows = D.rows.filter(visible);
+    const head = `<tr><th>Exigence</th><th>Titre</th><th>${leaf ? 'Tests' : 'Couverture'}</th>${leaf ? '' : '<th>Statut(s) matrice</th>'}
+      ${D.columns.map(c => `<th class="xcol">${esc(c)}</th>`).join('')}${leaf ? '' : '<th>Exigences enfants</th>'}<th>Tests</th><th>⚠</th></tr>`;
+    const body = rows.map(r => {
+      const st = keyOf(r);
+      const chip = `<span class="pill s-${st}" data-cond="${leaf ? 'Test' : 'Couverture'} ~ ${esc(st)}">${esc(r.applicable ? SHORT[st] : 'Non applicable')}</span>`;
+      const mx = r.matrix.map(m => `<a href="#" class="mx${m.stale ? ' stale' : ''}" data-file="${esc(m.file)}" data-row="${m.row}" title="${esc(m.name)}, ligne ${m.row}${m.parentVersion ? ` — version couverte ${m.parentVersion}` : ''}">${esc(m.raw || '(vide)')}${m.stale ? ` ⚠ v${esc(m.parentVersion)}` : ''}</a>`).join(' ');
+      const kids = r.children.map(c => `<a href="#" class="req${c.stale ? ' stale' : ''}" data-uid="${esc(c.uid)}" title="${c.via.includes('matrix') ? 'matrice' : ''}${c.via.length > 1 ? ' + ' : ''}${c.via.includes('reference') ? 'référence' : ''}${c.stale ? ` — cite la version ${c.citedVersion}` : ''}">${esc(c.id)}${c.stale ? ' ⚠' : ''}</a>`).join(' ');
+      const tests = r.tests.map(t => `<a href="#" class="test v-${t.verdict || 'NONE'}${t.stale ? ' stale' : ''}" data-test="${esc(t.key)}" title="${esc(t.name)} — ${esc(t.source)}${t.verdict ? ' — ' + t.verdict : ' — pas de résultat'}${t.stale ? ` — porte sur la version ${t.citedVersion}` : ''}">${VERDICT_ICON[t.verdict] || '○'} ${esc(t.id)}${t.stale ? ' ⚠' : ''}</a>`).join(' ');
+      const extra = D.columns.map(c => `<td class="xcol">${r.extra[c] ? `<span class="cell" data-cond="${esc(condFor(c, r.extra[c]))}">${esc(r.extra[c])}</span>` : ''}</td>`).join('');
+      const iss = r.issues.length ? `<span class="iss" title="${esc(r.issues.map(i => '• ' + i.message).join('\n'))}">${r.issues.length}</span>` : '';
+      return `<tr class="${r.applicable ? '' : 'na'}">
+        <td class="id"><a href="#" class="req" data-uid="${esc(r.uid)}">${esc(r.id)}${r.version ? `<span class="ver">/${esc(r.version)}</span>` : ''}</a></td>
+        <td class="title">${esc(r.title)}</td><td>${chip}</td>${leaf ? '' : `<td>${mx}</td>`}${extra}${leaf ? '' : `<td>${kids}</td>`}<td>${tests}</td><td>${iss}</td></tr>`;
+    }).join('');
+    return `<table class="grid"><thead>${head}</thead><tbody>${body || `<tr><td colspan="99" class="empty">Aucune exigence ne correspond aux filtres.</td></tr>`}</tbody></table>
+      <div class="muted count">${rows.length} / ${D.rows.length} exigence(s) affichée(s)</div>`;
+  }
+
+  function render() {
+    if (!D) return;
+    const leaf = D.rows.length && D.rows[0].isLeaf;
+    const sel = D.levels.flatMap(l => l.docs).find(d => d.key === D.selected);
+    const scroll = document.getElementById('tablewrap')?.scrollTop || 0;
+    app.innerHTML = `
+      <header>
+        ${overview()}
+        <div class="toolbar">
+          <span class="seltitle">${esc(sel ? sel.name : '')}</span>
+          ${legend(leaf ? ORDER_TEST : ORDER_COV)}
+        </div>
+        <div class="toolbar">
+          <input type="search" id="q" placeholder="Rechercher (id, titre, colonnes, tests…)" value="${esc(query)}">
+          <input type="search" id="expr" placeholder="Filtre : Lot = Lot 1; Responsable ~ Martin; Couverture ~ NC; Priorité = Haute" value="${esc(expr)}"
+            title="Même syntaxe que le filtre par attributs. Champs : attributs de l'exigence, colonnes des matrices, Couverture, Statut matrice, Test, Applicable, Niveau, Incohérences. Cliquez une cellule pour ajouter une condition.">
+          ${filterError ? `<span class="error">${esc(filterError)}</span>` : ''}
+          <button id="toTree" title="Appliquer ce filtre à l'arbre de couverture">Filtrer l'arbre</button>
+          <button id="csv">Exporter CSV</button>
+          ${D.loading ? '<span class="muted">mise à jour…</span>' : ''}
+        </div>
+      </header>
+      <div id="tablewrap">${table()}</div>`;
+    document.getElementById('tablewrap').scrollTop = scroll;
+    bind();
+  }
+
+  function sendExpr() { vscode.postMessage({ type: 'filter', expr }); }
+
+  function bind() {
+    app.querySelectorAll('[data-doc]').forEach(b => b.addEventListener('click', () => { statusFilter.clear(); persist(); vscode.postMessage({ type: 'select', doc: b.getAttribute('data-doc') }); }));
+    app.querySelectorAll('[data-status]').forEach(b => b.addEventListener('click', () => {
+      const s = b.getAttribute('data-status');
+      if (statusFilter.has(s)) statusFilter.delete(s); else statusFilter.add(s);
+      persist(); render();
+    }));
+    const q = document.getElementById('q');
+    q.addEventListener('input', () => { query = q.value.trim().toLowerCase(); const p = q.selectionStart; render(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(p, p); });
+    let t = 0;
+    document.getElementById('expr').addEventListener('input', ev => { expr = ev.target.value; clearTimeout(t); t = setTimeout(sendExpr, 250); });
+    app.querySelectorAll('[data-cond]').forEach(c => c.addEventListener('click', () => {
+      const cond = c.getAttribute('data-cond');
+      expr = expr.trim() ? `${expr.trim()}; ${cond}` : cond;
+      sendExpr();
+    }));
+    app.querySelectorAll('a[data-uid]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); vscode.postMessage({ type: 'reveal', uid: a.getAttribute('data-uid') }); }));
+    app.querySelectorAll('a[data-file]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); vscode.postMessage({ type: 'openSource', file: a.getAttribute('data-file'), row: Number(a.getAttribute('data-row')) }); }));
+    app.querySelectorAll('a[data-test]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); vscode.postMessage({ type: 'openTest', key: a.getAttribute('data-test') }); }));
+    document.getElementById('csv').addEventListener('click', () => vscode.postMessage({ type: 'exportCsv', uids: D.rows.filter(visible).map(r => r.uid) }));
+    document.getElementById('toTree').addEventListener('click', () => vscode.postMessage({ type: 'applyToTree' }));
+  }
+
+  vscode.postMessage({ type: 'ready' });
+})();

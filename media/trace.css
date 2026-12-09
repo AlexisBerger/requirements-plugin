@@ -1,0 +1,66 @@
+body { display: flex; flex-direction: column; overflow: hidden; }
+#app { display: flex; flex-direction: column; height: 100vh; }
+header { padding: 10px 14px 6px; border-bottom: 1px solid var(--vscode-panel-border, #333); background: var(--vscode-sideBar-background, transparent); }
+.empty { padding: 30px; text-align: center; color: var(--vscode-descriptionForeground, #999); }
+
+/* Chaîne de traçabilité */
+.chain { display: flex; align-items: stretch; gap: 6px; overflow-x: auto; padding-bottom: 6px; }
+.lvl { display: flex; flex-direction: column; gap: 6px; min-width: 190px; }
+.lname { font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--vscode-descriptionForeground, #999); }
+.arrow { align-self: center; font-size: 18px; color: var(--vscode-descriptionForeground, #999); }
+.doc { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; text-align: left; padding: 6px 8px; border-radius: 4px;
+  background: var(--vscode-editorWidget-background, #252526); border: 1px solid var(--vscode-editorWidget-border, #454545); color: inherit; }
+.doc:hover { border-color: var(--vscode-focusBorder, #007fd4); }
+.doc.sel { border-color: var(--vscode-focusBorder, #007fd4); box-shadow: 0 0 0 1px var(--vscode-focusBorder, #007fd4); }
+.doc.static { cursor: default; }
+.dname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dpct { font-variant-numeric: tabular-nums; font-weight: 600; }
+.dsub { grid-column: 1 / -1; font-size: 11px; color: var(--vscode-descriptionForeground, #999); }
+.bar { grid-column: 1 / -1; display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: rgba(127,127,127,.2); }
+.bar .seg { display: block; height: 100%; }
+
+/* Couleurs des statuts */
+.s-C, .s-PASS { background: var(--vscode-testing-iconPassed, #73c991); }
+.s-PC { background: var(--vscode-charts-yellow, #cca700); }
+.s-TR, .s-LINK { background: var(--vscode-charts-blue, #3794ff); }
+.s-LINK { opacity: .55; }
+.s-NC, .s-FAIL { background: var(--vscode-testing-iconFailed, #f14c4c); }
+.s-NA, .s-NA_TEST { background: var(--vscode-disabledForeground, #808080); }
+.s-NONE, .s-UNTESTED { background: var(--vscode-charts-orange, #d18616); }
+.s-BLOCKED { background: var(--vscode-charts-orange, #d18616); }
+.s-NOT_RUN { background: var(--vscode-testing-iconQueued, #cca700); opacity: .6; }
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.seltitle { font-weight: 600; margin-right: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; border-radius: 10px; padding: 1px 9px; font-size: 12px; opacity: .55; }
+.chip.on { opacity: 1; outline: 1px solid var(--vscode-focusBorder, #007fd4); }
+.chip:hover { opacity: 1; }
+.sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+#q { width: 240px; }
+#expr { width: 420px; }
+.error { color: var(--vscode-errorForeground, #f48771); font-size: 12px; }
+
+/* Tableau */
+#tablewrap { flex: 1; overflow: auto; padding: 0 14px 30px; }
+table.grid { border-collapse: collapse; width: 100%; font-size: 12px; margin-top: 8px; }
+table.grid th { position: sticky; top: 0; background: var(--vscode-editor-background, #1e1e1e); text-align: left; padding: 6px 8px;
+  border-bottom: 2px solid var(--vscode-panel-border, #444); white-space: nowrap; z-index: 1; }
+table.grid td { padding: 5px 8px; border-bottom: 1px solid var(--vscode-panel-border, #333); vertical-align: top; }
+table.grid tr:hover td { background: var(--vscode-list-hoverBackground, rgba(255,255,255,.04)); }
+table.grid tr.na td { opacity: .55; }
+td.id { white-space: nowrap; font-family: var(--vscode-editor-font-family, monospace); }
+td.id .ver { color: var(--vscode-descriptionForeground, #999); }
+td.title { min-width: 160px; }
+td.xcol, th.xcol { max-width: 260px; }
+.cell { cursor: pointer; white-space: pre-wrap; }
+.cell:hover { text-decoration: underline dotted; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 9px; color: #fff; font-weight: 600; font-size: 11px; white-space: nowrap; cursor: pointer; }
+.pill.s-PC, .pill.s-NOT_RUN { color: #222; }
+a.req, a.mx, a.test { white-space: nowrap; margin-right: 4px; font-family: var(--vscode-editor-font-family, monospace); }
+a.stale { color: var(--vscode-editorWarning-foreground, #cca700); }
+a.test.v-PASS { color: var(--vscode-testing-iconPassed, #73c991); }
+a.test.v-FAIL { color: var(--vscode-testing-iconFailed, #f14c4c); }
+a.test.v-BLOCKED { color: var(--vscode-charts-orange, #d18616); }
+.iss { display: inline-block; min-width: 18px; text-align: center; border-radius: 9px; font-weight: 600; font-size: 11px; cursor: help;
+  background: var(--vscode-editorWarning-foreground, #cca700); color: #222; }
+.count { margin-top: 6px; font-size: 12px; }
