@@ -13,7 +13,7 @@ from docx import Document
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'examples')
 T = os.path.join(ROOT, 'tracabilite')
-for d in ['matrices', 'tests', 'resultats', 'rapports', 'squash']:
+for d in ['specs', 'matrices', 'tests', 'resultats', 'rapports', 'squash']:
     os.makedirs(os.path.join(T, d), exist_ok=True)
 os.makedirs(os.path.join(ROOT, '.specnav'), exist_ok=True)
 
@@ -141,16 +141,52 @@ ws.append([101, 'TC-010', 'Stockage sécurisé de l\'historique', 'SDD-NAV-004',
 ws.append([102, 'TC-011', 'Routage longue distance', 'SDD-NAV-001, SRS-NAV-002', 'SUCCESS'])
 wb.save(os.path.join(T, 'squash', 'export_squash_navigation.xlsx'))
 
+# ---------------------------------------------------------------- Deuxième document du niveau Logiciel : SRS IHM
+d = Document()
+d.add_heading('Spécification Logicielle — IHM', 0)
+d.add_paragraph('Référence : SRS-IHM — Version 1.0')
+for rid, title, text, attrs in [
+    ('SRS-IHM-001/1', 'Affichage de l\'itinéraire', 'L\'IHM doit afficher l\'itinéraire calculé sur la carte (SYS-001/1).', [('Priorité', 'Haute')]),
+    ('SRS-IHM-002/1', 'Indicateur de précision', 'L\'IHM doit afficher la précision de la position courante (voir SYS-002/2).', [('Priorité', 'Basse')]),
+]:
+    p = d.add_paragraph()
+    p.add_run(f'[{rid}] ').bold = True
+    p.add_run(f'({title})').bold = True
+    d.add_paragraph(text)
+    for k, v in attrs:
+        d.add_paragraph(f'{k} : {v}')
+    d.add_paragraph('[ReqEnd]')
+d.save(os.path.join(T, 'specs', 'SRS_IHM_v1.0.docx'))
+
+# ---------------------------------------------------------------- Matrice SRS IHM ↔ SYS (Excel, colonne enfant)
+# Applicabilité par document : N/A = l'exigence système ne s'applique pas à l'IHM.
+wb = openpyxl.Workbook()
+ws = wb.active
+ws.title = 'Conformité IHM'
+ws.append(['Exigence parent', 'Version', 'Statut', 'Exigences IHM', 'Commentaire', 'Lot'])
+for c in ws[1]:
+    c.font = Font(bold=True); c.fill = PatternFill('solid', fgColor='DDEBF7')
+for r in [
+    ['SYS-001', '1', 'C', 'SRS-IHM-001', 'Affichage carte', 'Lot 1'],
+    ['SYS-002', '2', 'N/A', '', 'Positionnement sans impact IHM', 'Lot 1'],
+    ['SYS-005', '1', 'N/A', '', 'Mise à jour cartes hors IHM', 'Lot 3'],
+]:
+    ws.append(r)
+for col, w in zip('ABCDEF', [18, 9, 10, 18, 40, 8]):
+    ws.column_dimensions[col].width = w
+wb.save(os.path.join(T, 'matrices', 'Matrice_IHM_vs_SYS.xlsx'))
+
 # ---------------------------------------------------------------- Configuration
 cfg = {
     "levels": [
-        {"name": "Système", "documents": ["SYS_*.docx"], "applicability": "Applicabilité != Non"},
-        {"name": "Logiciel", "documents": ["SRS_*.docx"]},
+        {"name": "Système", "documents": ["SYS_*.docx"], "applicabilityAttribute": "Applicabilité"},
+        {"name": "Logiciel", "documents": [{"files": "SRS_Navigation*.docx", "alias": "Navigation"}, {"files": "SRS_IHM*.docx", "alias": "IHM"}]},
         {"name": "Conception", "documents": ["SDD_*.pdf"]}
     ],
     "matrices": [
         {"file": "tracabilite/matrices/Matrice_SRS_vs_SYS.xlsx"},
-        {"file": "tracabilite/matrices/Matrice_SDD_vs_SRS.pdf", "parent": "SRS_*.docx", "child": "SDD_*.pdf"}
+        {"file": "tracabilite/matrices/Matrice_IHM_vs_SYS.xlsx", "child": "SRS_IHM*.docx"},
+        {"file": "tracabilite/matrices/Matrice_SDD_vs_SRS.pdf", "parent": "SRS_Navigation*.docx", "child": "SDD_*.pdf"}
     ],
     "tests": {
         "robot": ["tracabilite/tests/**/*.robot"],

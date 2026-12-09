@@ -152,7 +152,7 @@ class TraceIndex {
       this.errors = src.errors;
       for (const e of src.errors) this.log.appendLine(`[traçabilité] ${e}`);
       this.result = buildTraceability({
-        model: this.index.model, levels: cfg.levels, applicability: cfg.applicability,
+        model: this.index.model, levels: cfg.levels, applicability: cfg.applicability, applicabilityAttribute: cfg.applicabilityAttribute,
         matrices: src.matrices, tests: src.tests, testsName: cfg.tests?.name || 'Tests', checkVersions: cfg.checkVersions
       });
       for (const e of src.errors) this.result.issues.push({ type: 'config', severity: 'warning', message: e });
@@ -228,6 +228,9 @@ function filterSubject(r, info, labels) {
     attrs.push({ key: 'Couverture', value: info.status ? `${info.status} ${labels[info.status] || ''}` : '' });
     attrs.push({ key: 'Test', value: `${info.testStatus} ${labels[info.testStatus] || ''}` });
     attrs.push({ key: 'Applicable', value: info.applicable ? 'Oui' : 'Non' });
+    const t = info.targets || [];
+    attrs.push({ key: 'Applicable à', value: t.filter((/** @type {any} */ x) => x.applicable !== false).map((/** @type {any} */ x) => x.docName).join(' | ') });
+    attrs.push({ key: 'Non applicable à', value: t.filter((/** @type {any} */ x) => x.applicable === false).map((/** @type {any} */ x) => x.docName).join(' | ') });
     attrs.push({ key: 'Niveau', value: String(info.level + 1) });
     attrs.push({ key: 'Incohérences', value: String(info.issues.length) });
   }

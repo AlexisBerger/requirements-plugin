@@ -72,10 +72,10 @@ req(d, 'SYS-002/2', 'Positionnement',
     [('Priorité', 'Haute'), ('Statut', 'Validé'), ('Vérification', 'Analyse'), ('Applicabilité', 'Oui')])
 req(d, 'SYS-003/1', 'Guidage vocal',
     'Le système doit annoncer vocalement chaque manœuvre au moins 200 m avant celle-ci.',
-    [('Priorité', 'Moyenne'), ('Statut', 'Validé'), ('Vérification', 'Démonstration'), ('Applicabilité', 'Oui')])
+    [('Priorité', 'Moyenne'), ('Statut', 'Validé'), ('Vérification', 'Démonstration'), ('Applicabilité', 'Navigation, IHM')])
 req(d, 'SYS-004/1', 'Disponibilité',
     'Le système doit être opérationnel moins de 10 s après la mise sous tension.',
-    [('Priorité', 'Haute'), ('Statut', 'En revue'), ('Vérification', 'Test'), ('Applicabilité', 'Oui')])
+    [('Priorité', 'Haute'), ('Statut', 'En revue'), ('Vérification', 'Test'), ('Applicabilité', 'Navigation')])
 d.add_heading('2. Exigences d\'interface', 1)
 req(d, 'SYS-005/1', 'Mise à jour cartographique',
     'Le système doit permettre la mise à jour des cartes via une liaison USB ou Wi-Fi.',

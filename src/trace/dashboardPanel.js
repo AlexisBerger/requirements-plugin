@@ -57,7 +57,7 @@ class TraceDashboard {
       /** @type {Record<string, string>} */ const extra = {};
       for (const m of info.matrix) for (const [k, v] of Object.entries(m.extra)) {
         if (!columns.includes(k)) columns.push(k);
-        if (v) extra[k] = extra[k] ? `${extra[k]} | ${v}` : String(v);
+        if (v && !(extra[k] || '').split(' | ').includes(String(v))) extra[k] = extra[k] ? `${extra[k]} | ${v}` : String(v);
       }
       return {
         uid: info.uid, id: info.id, version: info.version, title: info.title, applicable: info.applicable, isLeaf: info.isLeaf,
@@ -66,6 +66,8 @@ class TraceDashboard {
         extra,
         children: info.children.map((/** @type {any} */ c) => { const x = model.byUid.get(c.uid); return { uid: c.uid, id: x?.id, version: x?.version, via: c.via, stale: c.stale, citedVersion: c.citedVersion }; }),
         tests: info.tests.map((/** @type {any} */ t) => ({ key: t.key, id: t.id, name: t.name, verdict: t.verdict, stale: t.stale, citedVersion: t.citedVersion, source: t.source })),
+        targets: (info.targets || []).map((/** @type {any} */ t) => ({ doc: t.doc, name: path.basename(t.docName), applicable: t.applicable, by: t.by, status: t.status })),
+        applicability: info.applicability,
         issues: info.issues.map((/** @type {any} */ i) => ({ message: i.message, severity: i.severity, type: i.type })),
         attributes: q.attributes.map(a => [a.key, a.value])
       };
@@ -126,11 +128,11 @@ class TraceDashboard {
         const { rows, columns } = this.rows();
         const keep = msg.uids ? new Set(msg.uids) : null;
         const q = (/** @type {any} */ s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
-        const head = ['Exigence', 'Version', 'Titre', 'Applicable', 'Couverture', 'Statut(s) matrice', ...columns, 'Exigences enfants', 'Tests', 'Verdict', 'Incohérences'];
+        const head = ['Exigence', 'Version', 'Titre', 'Applicable', 'Couverture', 'Par document', 'Statut(s) matrice', ...columns, 'Exigences enfants', 'Tests', 'Verdict', 'Incohérences'];
         const lines = [head.map(q).join(';')];
         for (const x of /** @type {any[]} */ (rows)) {
           if (keep && !keep.has(x.uid)) continue;
-          lines.push([x.id, x.version, x.title, x.applicable ? 'Oui' : 'Non', LABELS[x.status] || x.status, x.matrix.map((/** @type {any} */ m) => `${m.raw} (${m.name})`).join(' | '),
+          lines.push([x.id, x.version, x.title, x.applicable ? 'Oui' : 'Non', LABELS[x.status] || x.status, x.targets.map((/** @type {any} */ t) => `${t.name} : ${t.applicable === false ? 'non applicable' : LABELS[t.status] || t.status}`).join(' | '), x.matrix.map((/** @type {any} */ m) => `${m.raw} (${m.name})`).join(' | '),
             ...columns.map(c => x.extra[c] || ''), x.children.map((/** @type {any} */ c) => c.id + (c.stale ? ` (cite v${c.citedVersion})` : '')).join(', '),
             x.tests.map((/** @type {any} */ t) => `${t.id}${t.verdict ? ' : ' + t.verdict : ''}`).join(', '), LABELS[x.testStatus] || x.testStatus,
             x.issues.map((/** @type {any} */ i) => i.message).join('\n')].map(q).join(';'));

@@ -21,6 +21,8 @@
     const cut = v.slice(0, 30);
     return `${col} ~ ${cut.slice(0, cut.lastIndexOf(' ') > 10 ? cut.lastIndexOf(' ') : 30)}`;
   };
+  /** Nom court d'un document (sans extension ni version). */
+  const shortDoc = n => n.replace(/\.[^.]+$/, '').replace(/[_ -]?v?\d+(?:[._]\d+)*$/i, '');
   /** Statut affiché d'une ligne (non applicable → N/A). */
   const keyOf = r => r.applicable ? r.status : (r.isLeaf ? 'NA_TEST' : 'NA');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -94,12 +96,14 @@
 
   function table() {
     const leaf = D.rows.length && D.rows[0].isLeaf;
+    const perDoc = !leaf && D.rows.some(r => r.targets.length > 1);
     const rows = D.rows.filter(visible);
-    const head = `<tr><th>Exigence</th><th>Titre</th><th>${leaf ? 'Tests' : 'Couverture'}</th>${leaf ? '' : '<th>Statut(s) matrice</th>'}
+    const head = `<tr><th>Exigence</th><th>Titre</th><th>${leaf ? 'Tests' : 'Couverture'}</th>${perDoc ? '<th>Par document</th>' : ''}${leaf ? '' : '<th>Statut(s) matrice</th>'}
       ${D.columns.map(c => `<th class="xcol">${esc(c)}</th>`).join('')}${leaf ? '' : '<th>Exigences enfants</th>'}<th>Tests</th><th>⚠</th></tr>`;
     const body = rows.map(r => {
       const st = keyOf(r);
       const chip = `<span class="pill s-${st}" data-cond="${leaf ? 'Test' : 'Couverture'} ~ ${esc(st)}">${esc(r.applicable ? SHORT[st] : 'Non applicable')}</span>`;
+      const td = perDoc ? `<td>${r.targets.map(t => `<span class="tgt" title="${esc(t.name)} — ${t.applicable === false ? 'non applicable' : t.applicable ? 'applicable' : 'applicabilité non précisée'}${t.by ? ' (' + esc(t.by) + ')' : ''}"><span class="tname">${esc(shortDoc(t.name))}</span> <span class="pill s-${t.status}${t.applicable === true ? ' req' : ''}" data-cond="${t.applicable === false ? 'Non applicable à' : 'Applicable à'} ~ ${esc(t.name)}">${esc(t.applicable === false ? 'N/A' : SHORT[t.status])}</span></span>`).join('')}</td>` : '';
       const mx = r.matrix.map(m => `<a href="#" class="mx${m.stale ? ' stale' : ''}" data-file="${esc(m.file)}" data-row="${m.row}" title="${esc(m.name)}, ligne ${m.row}${m.parentVersion ? ` — version couverte ${m.parentVersion}` : ''}">${esc(m.raw || '(vide)')}${m.stale ? ` ⚠ v${esc(m.parentVersion)}` : ''}</a>`).join(' ');
       const kids = r.children.map(c => `<a href="#" class="req${c.stale ? ' stale' : ''}" data-uid="${esc(c.uid)}" title="${c.via.includes('matrix') ? 'matrice' : ''}${c.via.length > 1 ? ' + ' : ''}${c.via.includes('reference') ? 'référence' : ''}${c.stale ? ` — cite la version ${c.citedVersion}` : ''}">${esc(c.id)}${c.stale ? ' ⚠' : ''}</a>`).join(' ');
       const tests = r.tests.map(t => `<a href="#" class="test v-${t.verdict || 'NONE'}${t.stale ? ' stale' : ''}" data-test="${esc(t.key)}" title="${esc(t.name)} — ${esc(t.source)}${t.verdict ? ' — ' + t.verdict : ' — pas de résultat'}${t.stale ? ` — porte sur la version ${t.citedVersion}` : ''}">${VERDICT_ICON[t.verdict] || '○'} ${esc(t.id)}${t.stale ? ' ⚠' : ''}</a>`).join(' ');
@@ -107,7 +111,7 @@
       const iss = r.issues.length ? `<span class="iss" title="${esc(r.issues.map(i => '• ' + i.message).join('\n'))}">${r.issues.length}</span>` : '';
       return `<tr class="${r.applicable ? '' : 'na'}">
         <td class="id"><a href="#" class="req" data-uid="${esc(r.uid)}">${esc(r.id)}${r.version ? `<span class="ver">/${esc(r.version)}</span>` : ''}</a></td>
-        <td class="title">${esc(r.title)}</td><td>${chip}</td>${leaf ? '' : `<td>${mx}</td>`}${extra}${leaf ? '' : `<td>${kids}</td>`}<td>${tests}</td><td>${iss}</td></tr>`;
+        <td class="title">${esc(r.title)}</td><td>${chip}${r.applicability ? `<div class="appl" title="Applicabilité">${esc(r.applicability)}</div>` : ''}</td>${td}${leaf ? '' : `<td>${mx}</td>`}${extra}${leaf ? '' : `<td>${kids}</td>`}<td>${tests}</td><td>${iss}</td></tr>`;
     }).join('');
     return `<table class="grid"><thead>${head}</thead><tbody>${body || `<tr><td colspan="99" class="empty">Aucune exigence ne correspond aux filtres.</td></tr>`}</tbody></table>
       <div class="muted count">${rows.length} / ${D.rows.length} exigence(s) affichée(s)</div>`;
@@ -128,7 +132,7 @@
         <div class="toolbar">
           <input type="search" id="q" placeholder="Rechercher (id, titre, colonnes, tests…)" value="${esc(query)}">
           <input type="search" id="expr" placeholder="Filtre : Lot = Lot 1; Responsable ~ Martin; Couverture ~ NC; Priorité = Haute" value="${esc(expr)}"
-            title="Même syntaxe que le filtre par attributs. Champs : attributs de l'exigence, colonnes des matrices, Couverture, Statut matrice, Test, Applicable, Niveau, Incohérences. Cliquez une cellule pour ajouter une condition.">
+            title="Même syntaxe que le filtre par attributs. Champs : attributs de l'exigence, colonnes des matrices, Couverture, Statut matrice, Test, Applicable, Applicable à, Non applicable à, Niveau, Incohérences. Cliquez une cellule pour ajouter une condition.">
           ${filterError ? `<span class="error">${esc(filterError)}</span>` : ''}
           <button id="toTree" title="Appliquer ce filtre à l'arbre de couverture">Filtrer l'arbre</button>
           <button id="csv">Exporter CSV</button>

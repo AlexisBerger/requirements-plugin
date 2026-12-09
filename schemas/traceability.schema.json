@@ -24,19 +24,54 @@
           },
           "documents": {
             "type": "array",
+            "description": "Documents du niveau : motifs glob (sans « / », comparés au nom du fichier, ex. « SRS_*.docx »), ou objets { files, alias } pour donner un nom court utilisable dans l'attribut d'applicabilité.",
             "items": {
-              "type": "string"
-            },
-            "description": "Motifs glob des documents du niveau. Sans « / », comparés au nom du fichier (ex. « SRS_*.docx »)."
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "files"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "files": {
+                      "type": "string",
+                      "description": "Motif glob du document."
+                    },
+                    "alias": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ],
+                      "description": "Nom(s) court(s) du document dans l'attribut d'applicabilité des exigences du niveau supérieur (ex. « IHM »)."
+                    }
+                  }
+                }
+              ]
+            }
           },
           "applicability": {
             "type": "string",
-            "description": "Filtre d'applicabilité des exigences du niveau, syntaxe du filtre par attributs (ex. « Applicabilité != Non »). Les exigences non applicables n'ont pas besoin d'être couvertes."
+            "description": "Filtre d'applicabilité des exigences du niveau (syntaxe du filtre par attributs, ex. « Statut != Supprimé ») : une exigence qui n'y répond pas n'est applicable à aucun document enfant."
           },
           "allVersions": {
             "type": "boolean",
             "default": false,
             "description": "Prendre toutes les versions des documents (par défaut : seulement la plus récente de chaque document)."
+          },
+          "applicabilityAttribute": {
+            "type": "string",
+            "description": "Attribut des exigences du niveau qui indique à quels documents du niveau suivant elles s'appliquent : Oui / Non, ou liste de documents (nom, famille ou alias, séparés par « , » « ; » « et »). Ex. « Applicabilité »."
           }
         }
       }
@@ -90,7 +125,7 @@
                 }
               }
             ],
-            "description": "Document(s) enfant(s) qui couvrent (motif glob). Obligatoire si la matrice n'a pas de colonne « exigence enfant »."
+            "description": "Document(s) enfant(s) de la matrice (motif glob). Facultatif si la matrice a une colonne « exigence enfant ». Applicabilité : un statut N/A rend l'exigence non applicable à ces documents ; une ligne dont la colonne « exigence enfant » ne cite que certains documents la rend non applicable aux autres."
           },
           "sheet": {
             "type": "string",
@@ -258,6 +293,10 @@
           }
         }
       }
+    },
+    "applicabilityAttribute": {
+      "type": "string",
+      "description": "Attribut d'applicabilité par défaut pour tous les niveaux (voir levels[].applicabilityAttribute)."
     }
   }
 }

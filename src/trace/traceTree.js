@@ -14,6 +14,7 @@ const { filterSubject } = require('./traceIndex');
  *   | { k: 'doc', key: string }
  *   | { k: 'req', uid: string, p: string }
  *   | { k: 'matrix', uid: string, i: number, p: string }
+ *   | { k: 'target', uid: string, i: number, p: string }
  *   | { k: 'testsOf', uid: string, p: string }
  *   | { k: 'issuesOf', uid: string, p: string } | { k: 'issue', uid: string, i: number, p: string }
  *   | { k: 'message', text: string, icon: string }} Node
@@ -86,10 +87,24 @@ class CoverageTreeProvider {
         const p = n.p + '>' + n.uid;
         /** @type {Node[]} */ const out = [];
         if (info.issues.length) out.push({ k: 'issuesOf', uid: n.uid, p });
-        info.matrix.forEach((/** @type {any} */ _m, /** @type {number} */ i) => out.push({ k: 'matrix', uid: n.uid, i, p }));
-        for (const c of info.children) if (!n.p.includes(c.uid)) out.push({ k: 'req', uid: c.uid, p });
+        if (info.targets?.length > 1) {
+          // Plusieurs documents enfants : une branche par document (applicabilité, statut, lignes de matrice, exigences)
+          const inTargets = new Set(info.targets.flatMap((/** @type {any} */ t) => t.rows));
+          info.matrix.forEach((/** @type {any} */ _m, /** @type {number} */ i) => { if (!inTargets.has(i)) out.push({ k: 'matrix', uid: n.uid, i, p }); });
+          info.targets.forEach((/** @type {any} */ _t, /** @type {number} */ i) => out.push({ k: 'target', uid: n.uid, i, p }));
+        } else {
+          info.matrix.forEach((/** @type {any} */ _m, /** @type {number} */ i) => out.push({ k: 'matrix', uid: n.uid, i, p }));
+          for (const c of info.children) if (!n.p.includes(c.uid)) out.push({ k: 'req', uid: c.uid, p });
+        }
         if (info.tests.length) out.push({ k: 'testsOf', uid: n.uid, p });
         return out;
+      }
+      case 'target': {
+        const t = r.reqs.get(n.uid)?.targets[n.i];
+        if (!t) return [];
+        const p = n.p + '#' + t.doc;
+        return [...t.rows.map((/** @type {number} */ i) => /** @type {Node} */ ({ k: 'matrix', uid: n.uid, i, p })),
+          ...t.kids.filter((/** @type {string} */ u) => !n.p.includes(u)).map((/** @type {string} */ u) => /** @type {Node} */ ({ k: 'req', uid: u, p }))];
       }
       case 'testsOf': return r.reqs.get(n.uid)?.tests.map((/** @type {any} */ t) => ({ k: 'test', key: t.key, p: n.p, uid: n.uid })) || [];
       case 'issuesOf': return r.reqs.get(n.uid)?.issues.map((/** @type {any} */ _x, /** @type {number} */ i) => ({ k: 'issue', uid: n.uid, i, p: n.p })) || [];
@@ -165,7 +180,7 @@ class CoverageTreeProvider {
         const st = info.isLeaf ? info.testStatus : info.status;
         it.iconPath = info.applicable ? icon(st) : icon('NA');
         // Comment cette exigence est reliée à son parent (dans la chaîne)
-        const parentUid = n.p.split('>').pop();
+        const parentUid = n.p.split('>').pop()?.split('#')[0];
         const link = parentUid && r.reqs.get(parentUid)?.children.find((/** @type {any} */ c) => c.uid === n.uid);
         const parts = [
           link ? `${link.via.includes('matrix') && link.via.includes('reference') ? 'matrice + réf.' : link.via.includes('matrix') ? 'matrice' : 'réf.'}${link.stale ? ` ⚠ cite v${link.citedVersion}` : ''}` : '',
@@ -178,6 +193,9 @@ class CoverageTreeProvider {
         it.description = parts.join(' · ');
         const md = new vscode.MarkdownString(`**${info.id}**${info.version ? ` · version ${info.version}` : ''} — ${info.title}\n\n*${info.docName}*\n\n`);
         md.appendMarkdown(`${info.isLeaf ? 'Tests' : 'Couverture'} : **${LABELS[st] || st}**${info.applicable ? '' : ' — *non applicable*'}\n\n`);
+        if (info.applicability) md.appendMarkdown(`Applicabilité : ${info.applicability.replace(/[\\`*_{}[\]()#+!|<>]/g, '\\$&')}\n\n`);
+        for (const t of info.targets || []) md.appendMarkdown(`- → ${path.basename(t.docName)} : **${t.applicable === false ? 'non applicable' : SHORT[t.status] || t.status}**${t.by ? ` *(${t.by.replace(/[\\`*_{}[\]()#+!|<>]/g, '\\$&')})*` : ''}\n`);
+        if (info.targets?.length) md.appendMarkdown('\n');
         for (const is of info.issues) md.appendMarkdown(`- $(warning) ${is.message.replace(/[\\`*_{}[\]()#+!|<>]/g, '\\$&')}\n`);
         md.supportThemeIcons = true;
         it.tooltip = md;
@@ -193,6 +211,15 @@ class CoverageTreeProvider {
         it.iconPath = icon(m.status || 'NONE');
         it.tooltip = new vscode.MarkdownString(`**${m.name}** (ligne ${m.row})\n\nStatut : ${m.raw}${m.parentVersion ? `\n\nVersion couverte : ${m.parentVersion}` : ''}\n\n${Object.entries(m.extra).map(([k, v]) => `- **${k}** : ${String(v).replace(/\n/g, ' ')}`).join('\n')}`);
         it.command = { command: 'specNav.trace.openSource', title: 'Ouvrir la matrice', arguments: [m.file, m.row] };
+        return it;
+      }
+      case 'target': {
+        const t = r.reqs.get(n.uid).targets[n.i];
+        const it = new vscode.TreeItem(`→ ${path.basename(t.docName)}`, t.rows.length || t.kids.length ? C.Collapsed : C.None);
+        it.id = 'ttg:' + n.p + ':' + t.doc;
+        it.iconPath = icon(t.status);
+        it.description = [t.applicable === false ? 'non applicable' : SHORT[t.status] || t.status, t.applicable === true ? 'applicable' : '', t.by].filter(Boolean).join(' · ');
+        it.tooltip = `${t.docName}\n${t.applicable === false ? 'Non applicable' : t.applicable ? 'Applicable' : 'Applicabilité non précisée'}${t.by ? ` (${t.by})` : ''}\nStatut : ${LABELS[t.status] || t.status}`;
         return it;
       }
       case 'testsOf': {

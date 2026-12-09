@@ -5,12 +5,19 @@
       "documents": [
         "SYS_*.docx"
       ],
-      "applicability": "Applicabilité != Non"
+      "applicabilityAttribute": "Applicabilité"
     },
     {
       "name": "Logiciel",
       "documents": [
-        "SRS_*.docx"
+        {
+          "files": "SRS_Navigation*.docx",
+          "alias": "Navigation"
+        },
+        {
+          "files": "SRS_IHM*.docx",
+          "alias": "IHM"
+        }
       ]
     },
     {
@@ -25,8 +32,12 @@
       "file": "tracabilite/matrices/Matrice_SRS_vs_SYS.xlsx"
     },
     {
+      "file": "tracabilite/matrices/Matrice_IHM_vs_SYS.xlsx",
+      "child": "SRS_IHM*.docx"
+    },
+    {
       "file": "tracabilite/matrices/Matrice_SDD_vs_SRS.pdf",
-      "parent": "SRS_*.docx",
+      "parent": "SRS_Navigation*.docx",
       "child": "SDD_*.pdf"
     }
   ],

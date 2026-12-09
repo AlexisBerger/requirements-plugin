@@ -55,7 +55,7 @@ function registerTraceability(context, index, log) {
       title: 'Filtrer la traçabilité',
       value: trace.filter?.expr || '',
       placeHolder: 'Lot = Lot 1; Couverture ~ NC; Priorité = Haute',
-      prompt: 'Même syntaxe que le filtre par attributs. Champs : attributs de l\'exigence, colonnes des matrices, Couverture, Statut matrice, Test, Applicable, Niveau, Incohérences.',
+      prompt: 'Même syntaxe que le filtre par attributs. Champs : attributs de l\'exigence, colonnes des matrices, Couverture, Statut matrice, Test, Applicable, Applicable à, Non applicable à, Niveau, Incohérences.',
       validateInput: v => { try { parseFilter(v); return undefined; } catch (e) { return /** @type {Error} */ (e).message; } }
     });
     if (expr !== undefined) trace.setFilter(expr);
@@ -153,9 +153,11 @@ async function scaffold(trace, index) {
   const outputs = (await find('**/output*.xml')).length ? ['**/output*.xml'] : [];
   const reports = sheets.filter(f => /\.pdf$/i.test(f) && /rapport|report|r[ée]sultat|essai|pv[_ -]/i.test(path.basename(f))).map(files => ({ files }));
   const tables = sheets.filter(f => /\.(xlsx|xlsm|csv)$/i.test(f) && /squash|cas[_ -]?de[_ -]?test|test[_ -]?cases?/i.test(path.basename(f))).map(files => ({ files, source: 'Squash TM (export)' }));
+  // Attribut d'applicabilité : premier attribut des exigences dont le nom évoque l'applicabilité
+  const applicabilityKey = specs.flatMap(sp => sp.requirements.flatMap(r => r.attributes.map(a => a.key))).find(k => /applicab/i.test(k)) || '';
   return {
     levels: levels.length ? levels : [{ name: 'Système', documents: ['SYS_*.docx'] }],
-    applicability: '',
+    applicabilityAttribute: applicabilityKey,
     matrices,
     tests: {
       name: 'Tests',

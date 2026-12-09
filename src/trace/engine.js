@@ -6,17 +6,25 @@
  * à partir des matrices de compliance, des références entre exigences et des tests.
  * Indépendant de VS Code.
  *
- * Statut de couverture d'une exigence par le niveau suivant :
- *   C, PC, NC, NA, TR : déclarés dans une matrice (le meilleur l'emporte si plusieurs documents enfants) ;
- *   LINK : pas de matrice, mais des exigences du niveau suivant la citent (lien sans statut déclaré) ;
- *   NONE : non couverte.
+ * La couverture est évaluée pour chaque document du niveau suivant (« cible »). Pour chaque cible,
+ * l'exigence est applicable ou non :
+ *   - filtre d'applicabilité du niveau (`applicability`, syntaxe du filtre par attributs) : non applicable partout ;
+ *   - attribut d'applicabilité de l'exigence parent (`applicabilityAttribute`) : Oui / Non, ou liste des documents
+ *     enfants concernés (nom, famille ou alias du document) ;
+ *   - matrice de compliance : statut N/A pour ce document, ou colonne « exigence enfant » qui cite des exigences
+ *     d'autres documents de la même matrice → non applicable à ce document. Un autre statut → applicable.
+ *   La matrice l'emporte sur l'attribut ; un désaccord est signalé.
+ * Statut d'une cible : NA (non applicable), C, PC, NC, TR (matrice ; le meilleur si plusieurs lignes),
+ * LINK (citée sans statut déclaré), NONE (non couverte).
+ * Statut de l'exigence : le plus défavorable des cibles où elle est applicable ; si l'applicabilité n'est connue
+ * pour aucune cible, le meilleur des cibles (un seul document enfant suffit). NA si non applicable à toutes.
  * Statut de test (dernier niveau, et pour toute exigence citée par des tests) :
  *   PASS, FAIL, BLOCKED, NOT_RUN (couverte mais pas de résultat), UNTESTED.
  */
 
 const { matchesGlob } = require('../core/fileOverrides');
 const { specFamily, compareVersions, sameVersion } = require('../core/model');
-const { parseFilter, matchesFilter } = require('../core/attrFilter');
+const { parseFilter, matchesFilter, fold } = require('../core/attrFilter');
 const { STATUS_LABEL } = require('./matrix');
 const { VERDICT_RANK } = require('./tests');
 
@@ -26,12 +34,45 @@ const { VERDICT_RANK } = require('./tests');
  * @typedef {import('./matrix').Matrix} Matrix
  * @typedef {import('./matrix').MatrixEntry} MatrixEntry
  * @typedef {import('./tests').TestCase} TestCase
- * @typedef {{ name: string, documents: string[], applicability?: string, allVersions?: boolean }} LevelConfig
+ * @typedef {string | { files: string, alias?: string | string[] }} DocPattern
+ * @typedef {{ name: string, documents: DocPattern[], applicability?: string, applicabilityAttribute?: string, allVersions?: boolean }} LevelConfig
  * @typedef {{ file: string, name: string, parent?: string | string[], child?: string | string[], matrix?: Matrix, error?: string }} MatrixInput
  * @typedef {{ type: string, severity: 'error'|'warning'|'info', message: string, uid?: string, file?: string, row?: number, test?: string, level?: number }} Issue
  */
 
 const RANK = { C: 5, PC: 4, TR: 3, NC: 2, NA: 1 };
+/** Ordre du plus défavorable au plus favorable (statut d'une exigence applicable à plusieurs documents). */
+const WORST = { NONE: 0, NC: 1, PC: 2, LINK: 3, TR: 4, C: 5 };
+
+const ALL_VALUES = /^(oui|yes|y|o|x|tous|toutes|tout|all|applicable|true|vrai)$/;
+const NONE_VALUES = /^(non|no|n|n ?\/ ?a|na|aucun|aucune|none|sans objet|non applicable|false|faux|-|—)$/;
+const norm = (/** @type {string} */ s) => fold(s).replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * Applicabilité déclarée par un attribut de l'exigence parent.
+ * @param {Requirement} r @param {string} key nom de l'attribut
+ * @param {{ doc: Spec, alias: string[] }[]} targets documents du niveau suivant
+ * @returns {null | { all?: boolean, none?: boolean, docs?: Set<string>, unknown?: string[], raw: string, key: string }}
+ */
+function attributeApplicability(r, key, targets) {
+  const a = r.attributes.find(x => fold(x.key) === fold(key));
+  if (!a) return null;
+  const v = fold(a.value);
+  if (!v) return null;
+  if (ALL_VALUES.test(v)) return { all: true, raw: a.value, key: a.key };
+  if (NONE_VALUES.test(v)) return { none: true, raw: a.value, key: a.key };
+  const tokens = a.value.split(/[,;\n|+]|\s+(?:et|and)\s+/i).map(t => t.trim()).filter(Boolean);
+  const docs = new Set(), unknown = [];
+  for (const raw of tokens) {
+    const t = norm(raw);
+    if (!t) continue;
+    const hit = targets.filter(({ doc, alias }) => alias.some(x => norm(x) === t)
+      || ` ${norm(doc.name)} `.includes(` ${t} `) || ` ${norm(specFamily(doc.path))} `.includes(` ${t} `) || matchesGlob(raw, doc.name));
+    for (const h of hit) docs.add(h.doc.key);
+    if (!hit.length) unknown.push(raw);
+  }
+  return { docs, unknown, raw: a.value, key: a.key };
+}
 
 /** Libellés des statuts (couverture et tests). */
 const LABELS = {
@@ -67,7 +108,7 @@ const ISSUE_TYPES = {
 /**
  * @param {{
  *   model: import('../core/model').SpecModel,
- *   levels: LevelConfig[], applicability?: string,
+ *   levels: LevelConfig[], applicability?: string, applicabilityAttribute?: string,
  *   matrices: MatrixInput[], tests: TestCase[], testsName?: string,
  *   checkVersions?: boolean
  * }} input
@@ -81,7 +122,9 @@ function buildTraceability(input) {
   // 1. Documents de chaque niveau (dernière version de chaque document, sauf allVersions)
   /** @type {Map<string, number>} */ const docLevel = new Map();
   const levels = input.levels.map((lv, i) => {
-    let docs = specs.filter(s => (lv.documents || []).some(g => matchesGlob(g, s.name) || matchesGlob(g, s.path)));
+    const patterns = (lv.documents || []).map(d => typeof d === 'string' ? { files: d, alias: [] } : { files: d.files, alias: d.alias ? [].concat(/** @type {any} */ (d.alias)) : [] });
+    const matching = (/** @type {Spec} */ s) => patterns.filter(g => matchesGlob(g.files, s.name) || matchesGlob(g.files, s.path));
+    let docs = specs.filter(s => matching(s).length);
     if (!lv.allVersions) {
       /** @type {Map<string, Spec>} */ const latest = new Map();
       for (const d of docs) {
@@ -90,7 +133,8 @@ function buildTraceability(input) {
       }
       docs = [...latest.values()];
     }
-    docs.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const base = (/** @type {Spec} */ d) => d.name.split(/[\\/]/).pop() || d.name;
+    docs.sort((a, b) => base(a).localeCompare(base(b), undefined, { numeric: true }));
     for (const d of docs) {
       if (docLevel.has(d.key) && docLevel.get(d.key) !== i) {
         issues.push({ type: 'config', severity: 'warning', message: `${d.name} appartient à deux niveaux (« ${input.levels[/** @type {number} */ (docLevel.get(d.key))].name} » et « ${lv.name} »).`, level: i });
@@ -102,7 +146,8 @@ function buildTraceability(input) {
     try { filter = expr ? parseFilter(expr) : null; } catch (e) {
       issues.push({ type: 'config', severity: 'error', message: `Niveau « ${lv.name} » : filtre d'applicabilité invalide (${/** @type {Error} */ (e).message}).`, level: i });
     }
-    return { name: lv.name, index: i, docs, filter, applicabilityExpr: expr };
+    const alias = new Map(docs.map(d => [d.key, matching(d).flatMap(g => g.alias)]));
+    return { name: lv.name, index: i, docs, filter, applicabilityExpr: expr, alias, attribute: lv.applicabilityAttribute ?? input.applicabilityAttribute ?? '' };
   });
   const L = levels.length;
   const docByKey = new Map(specs.map(s => [s.key, s]));
@@ -115,7 +160,7 @@ function buildTraceability(input) {
 
   // 2. Matrices : documents parents / enfants
   const matrices = input.matrices.map(mi => {
-    const out = { file: mi.file, name: mi.name, error: mi.error, parentDocs: /** @type {Spec[]} */ ([]), childDocs: /** @type {Spec[]} */ ([]), entries: /** @type {MatrixEntry[]} */ ([]), columns: mi.matrix?.columns, warnings: [...(mi.matrix?.warnings || [])] };
+    const out = { file: mi.file, name: mi.name, error: mi.error, childConfigured: false, parentDocs: /** @type {Spec[]} */ ([]), childDocs: /** @type {Spec[]} */ ([]), entries: /** @type {MatrixEntry[]} */ ([]), columns: mi.matrix?.columns, warnings: [...(mi.matrix?.warnings || [])] };
     if (mi.error || !mi.matrix) { issues.push({ type: 'matrix-config', severity: 'error', message: `${mi.name} : ${mi.error || 'illisible'}`, file: mi.file }); return out; }
     out.entries = mi.matrix.entries;
     const allDocs = levels.flatMap(l => l.docs);
@@ -128,13 +173,16 @@ function buildTraceability(input) {
       const best = Math.max(0, ...score.values());
       out.parentDocs = [...score].filter(([, n]) => n === best && n > 0).map(([d]) => d);
     }
-    if (globs(mi.child).length) out.childDocs = allDocs.filter(d => globs(mi.child).some(g => matchesGlob(g, d.name) || matchesGlob(g, d.path)));
+    out.childConfigured = globs(mi.child).length > 0;
+    if (out.childConfigured) out.childDocs = allDocs.filter(d => globs(mi.child).some(g => matchesGlob(g, d.name) || matchesGlob(g, d.path)));
     else {
       const ids = new Set(out.entries.flatMap(e => e.childIds.map(c => c.id)));
       out.childDocs = allDocs.filter(d => [...ids].some(id => d.byId.has(id)));
     }
     if (!out.parentDocs.length) issues.push({ type: 'matrix-config', severity: 'error', message: `${mi.name} : document parent introuvable${globs(mi.parent).length ? ` pour ${JSON.stringify(mi.parent)}` : ' (aucun identifiant de la matrice dans les niveaux) — précisez « parent »'}.`, file: mi.file });
-    if (!out.childDocs.length) issues.push({ type: 'matrix-config', severity: 'warning', message: `${mi.name} : document enfant non défini — ajoutez une colonne « exigence enfant » ou précisez « child » dans la configuration.`, file: mi.file });
+    if (!out.childDocs.length) issues.push({ type: 'matrix-config', severity: 'warning', message: out.childConfigured
+      ? `${mi.name} : aucun document indexé ne correspond à « child » ${JSON.stringify(mi.child)}.`
+      : `${mi.name} : document enfant non défini — ajoutez une colonne « exigence enfant » ou précisez « child » dans la configuration.`, file: mi.file });
     for (const w of out.warnings) issues.push({ type: 'matrix-config', severity: 'warning', message: `${mi.name} : ${w}`, file: mi.file });
     // Contrôles ligne à ligne
     /** @type {Map<string, MatrixEntry>} */ const seen = new Map();
@@ -182,39 +230,100 @@ function buildTraceability(input) {
     const next = i + 1 < L ? levels[i + 1] : null;
     const nextDocs = next ? next.docs : [];
     const nextKeys = new Set(nextDocs.map(d => d.key));
+    const targetDefs = nextDocs.map(d => ({ doc: d, alias: /** @type {string[]} */ (next?.alias.get(d.key) || []) }));
+    const docName = (/** @type {string} */ k) => docByKey.get(k)?.name || k;
     for (const doc of lv.docs) {
       const docMatrices = matrices.filter(m => m.parentDocs.includes(doc));
       for (const r of doc.requirements) {
         const uid = /** @type {string} */ (r.uid);
-        const applicable = !lv.filter || matchesFilter(r, lv.filter, doc.name);
+        const who = `${r.id}${r.version ? '/' + r.version : ''}`;
+        const filterNA = !!lv.filter && !matchesFilter(r, lv.filter, doc.name);
+        const attr = lv.attribute && next ? attributeApplicability(r, lv.attribute, targetDefs) : null;
+        const attrLeaf = lv.attribute && !next ? attributeApplicability(r, lv.attribute, []) : null;
         // Liens par référence : exigences du niveau suivant qui citent r
-        /** @type {Map<string, { uid: string, via: Set<string>, citedVersion?: string, stale?: boolean }>} */ const children = new Map();
+        /** @type {Map<string, { uid: string, doc: string, via: Set<string>, citedVersion?: string, stale?: boolean }>} */ const children = new Map();
         for (const c of model.incoming.get(uid) || []) {
           if (!nextKeys.has(/** @type {string} */ (c.specKey))) continue;
           const occ = c.occurrences.filter(o => o.id === r.id && o.version);
           const cited = occ[0]?.version;
           const stale = checkVersions && !!cited && !!r.version && !sameVersion(cited, r.version);
-          const ch = children.get(/** @type {string} */ (c.uid)) || { uid: /** @type {string} */ (c.uid), via: new Set(), citedVersion: cited, stale };
+          const ch = children.get(/** @type {string} */ (c.uid)) || { uid: /** @type {string} */ (c.uid), doc: /** @type {string} */ (c.specKey), via: new Set(), citedVersion: cited, stale };
           ch.via.add('reference');
           children.set(/** @type {string} */ (c.uid), ch);
         }
-        // Lignes de matrices
+        // Lignes de matrices, avec les documents enfants auxquels chacune s'applique
         const matrixLinks = [];
         for (const m of docMatrices) {
+          const scope = (m.childDocs.length || m.childConfigured ? m.childDocs : nextDocs).map(d => d.key).filter(k => nextKeys.has(k) || !nextKeys.size);
           for (const e of m.entries.filter(x => x.parentId === r.id)) {
             const stale = checkVersions && !!e.parentVersion && !!r.version && !sameVersion(e.parentVersion, r.version);
-            matrixLinks.push({ file: m.file, name: m.name, status: e.status, raw: e.rawStatus, row: e.row, extra: e.extra, parentVersion: e.parentVersion, childDocs: m.childDocs.map(d => d.key), stale });
+            const childDocsOfRow = new Set();
             for (const cid of e.childIds) {
-              const c = findIn(m.childDocs.length ? m.childDocs : nextDocs, cid.id);
+              const c = findIn(m.childDocs.length || m.childConfigured ? m.childDocs : nextDocs, cid.id);
               if (!c) continue;
-              const ch = children.get(/** @type {string} */ (c.uid)) || { uid: /** @type {string} */ (c.uid), via: new Set() };
+              childDocsOfRow.add(c.specKey);
+              const ch = children.get(/** @type {string} */ (c.uid)) || { uid: /** @type {string} */ (c.uid), doc: /** @type {string} */ (c.specKey), via: new Set() };
               ch.via.add('matrix');
               children.set(/** @type {string} */ (c.uid), ch);
             }
+            matrixLinks.push({
+              file: m.file, name: m.name, status: e.status, raw: e.rawStatus, row: e.row, extra: e.extra, parentVersion: e.parentVersion, stale,
+              childDocs: m.childDocs.map(d => d.key), scope,
+              // Une colonne « exigence enfant » renseignée limite la ligne aux documents de ces exigences
+              docs: childDocsOfRow.size ? [...childDocsOfRow] : scope
+            });
           }
         }
-        const declared = matrixLinks.map(x => x.status).filter(Boolean);
-        let status = declared.length ? declared.reduce((a, b) => (RANK[b] > RANK[a] ? b : a)) : children.size ? 'LINK' : 'NONE';
+        const isLeaf = !next;
+
+        // Cibles : un document du niveau suivant
+        /** @type {Issue[]} */ const pending = [];
+        const targets = isLeaf ? [] : nextDocs.map(d => {
+          const rows = matrixLinks.filter(x => x.docs.includes(d.key));
+          const kids = [...children.values()].filter(c => c.doc === d.key);
+          const declared = rows.filter(x => x.status && x.status !== 'NA');
+          const naRows = rows.filter(x => x.status === 'NA');
+          const excluded = matrixLinks.filter(x => x.scope.includes(d.key) && !x.docs.includes(d.key));
+          /** @type {boolean | null} */ let fromMatrix = null; let matrixBy = '';
+          if (declared.length) { fromMatrix = true; matrixBy = `${declared[0].raw} dans ${declared[0].name}`; }
+          else if (naRows.length) { fromMatrix = false; matrixBy = `N/A dans ${naRows[0].name}`; }
+          else if (excluded.length) { fromMatrix = false; matrixBy = `${excluded[0].name} (ligne ${excluded[0].row}) cite des exigences d'un autre document`; }
+          /** @type {boolean | null} */ let fromAttr = null;
+          if (attr?.none) fromAttr = false;
+          else if (attr?.docs) fromAttr = attr.docs.has(d.key);
+          /** @type {boolean | null} */ let applicable = null; let by = '';
+          if (filterNA) { applicable = false; by = `filtre ${lv.applicabilityExpr}`; }
+          else if (fromMatrix !== null) { applicable = fromMatrix; by = `matrice : ${matrixBy}`; }
+          else if (fromAttr !== null) { applicable = fromAttr; by = `attribut ${attr?.key} = ${attr?.raw}`; }
+          if (!filterNA && fromMatrix !== null && fromAttr !== null && fromMatrix !== fromAttr) {
+            const src = fromMatrix ? declared[0] : (naRows[0] || excluded[0]);
+            pending.push({ type: 'applicability', severity: 'warning', file: src?.file, row: src?.row,
+              message: fromAttr
+                ? `${who} est applicable à ${d.name} (${attr?.key} = ${attr?.raw}) mais la matrice la déclare non applicable (${matrixBy}).`
+                : `${who} n'est pas applicable à ${d.name} (${attr?.key} = ${attr?.raw}) mais la matrice la déclare ${matrixBy}.` });
+          }
+          let status;
+          if (applicable === false) status = 'NA';
+          else if (declared.length) status = declared.map(x => /** @type {string} */ (x.status)).reduce((a, b) => (RANK[b] > RANK[a] ? b : a));
+          else status = kids.length ? 'LINK' : 'NONE';
+          return { doc: d.key, docName: d.name, applicable, by, status, kids: kids.map(k => k.uid), rows: rows.map(x => matrixLinks.indexOf(x)) };
+        });
+        const required = targets.filter(t => t.applicable === true);
+        const unknown = targets.filter(t => t.applicable === null);
+        let applicable = !filterNA && !(isLeaf ? attrLeaf?.none : attr?.none) && !(targets.length && targets.every(t => t.applicable === false));
+        /** @type {string | null} */ let status = null;
+        if (!isLeaf) {
+          if (!targets.length) {
+            const declared = matrixLinks.map(x => x.status).filter(Boolean);
+            status = declared.length ? declared.reduce((a, b) => (RANK[/** @type {string} */ (b)] > RANK[/** @type {string} */ (a)] ? b : a)) : children.size ? 'LINK' : 'NONE';
+          } else if (filterNA || attr?.none) {
+            // Non applicable par le filtre ou l'attribut : statut constaté, pour information
+            const st = targets.map(t => t.rows.map(k => matrixLinks[k].status).filter(x => x && x !== 'NA')).flat();
+            status = st.length ? st.reduce((a, b) => (RANK[/** @type {string} */ (b)] > RANK[/** @type {string} */ (a)] ? b : a)) : children.size ? 'LINK' : 'NA';
+          } else if (!applicable) status = 'NA';
+          else if (required.length) status = required.map(t => t.status).reduce((a, b) => (WORST[b] < WORST[a] ? b : a));
+          else status = unknown.map(t => t.status).reduce((a, b) => ((RANK[b] || (b === 'LINK' ? 2.5 : 0)) > (RANK[a] || (a === 'LINK' ? 2.5 : 0)) ? b : a), 'NONE');
+        }
         // Tests qui citent r
         const tlinks = (testsByReq.get(r.id) || []).map(x => ({
           key: x.test.key, id: x.test.id, name: x.test.name, source: x.test.source, citedVersion: x.version,
@@ -227,44 +336,64 @@ function buildTraceability(input) {
           testStatus = vs.reduce((a, b) => (VERDICT_RANK[b] > VERDICT_RANK[a] ? b : a));
           if (testStatus === 'NA') testStatus = 'NA_TEST';
         }
-        const isLeaf = !next;
         const info = {
           uid, id: r.id, version: r.version, title: r.title, doc: doc.key, docName: doc.name, level: i, applicable,
-          status: isLeaf ? null : status, matrix: matrixLinks,
+          applicability: filterNA ? `filtre ${lv.applicabilityExpr}` : (isLeaf ? attrLeaf : attr) ? `${(isLeaf ? attrLeaf : attr)?.key} = ${(isLeaf ? attrLeaf : attr)?.raw}` : '',
+          status, matrix: matrixLinks, targets,
           children: [...children.values()].map(c => ({ ...c, via: [...c.via] })),
           tests: tlinks, testStatus, isLeaf, issues: /** @type {Issue[]} */ ([])
         };
         reqs.set(uid, info);
         const add = (/** @type {Issue} */ is) => { is.uid = uid; is.level = i; info.issues.push(is); issues.push(is); };
-        const who = `${r.id}${r.version ? '/' + r.version : ''}`;
         const target = next ? `« ${next.name} »` : input.testsName || 'les tests';
+        const ids = (/** @type {string[]} */ uids) => uids.map(u => model.byUid.get(u)?.id).join(', ');
+        for (const is of pending) add(is);
+        if (attr?.unknown?.length) add({ type: 'applicability', severity: 'warning', message: `${who} : ${attr.key} = « ${attr.raw} » — ${attr.unknown.map(x => `« ${x} »`).join(', ')} ne correspond à aucun document du niveau ${target}.` });
 
         if (!isLeaf) {
-          if (applicable && status === 'NONE') add({ type: 'uncovered', severity: 'warning', message: `${who} n'est couverte par aucune exigence du niveau ${target}.` });
+          const multi = targets.length > 1;
+          if (applicable && !targets.length && status === 'NONE') add({ type: 'uncovered', severity: 'warning', message: `${who} n'est couverte par aucune exigence du niveau ${target}.` });
+          if (applicable && targets.length) {
+            if (required.length) {
+              for (const t of required) if (t.status === 'NONE') add({ type: 'uncovered', severity: 'warning', message: `${who} n'est couverte par aucune exigence de ${t.docName}${t.by ? ` (applicable : ${t.by})` : ''}.` });
+            } else if (status === 'NONE') add({ type: 'uncovered', severity: 'warning', message: `${who} n'est couverte par aucune exigence du niveau ${target}.` });
+          }
           for (const m of docMatrices) {
-            const relevant = !m.childDocs.length || m.childDocs.some(d => nextKeys.has(d.key));
-            if (applicable && relevant && !m.entries.some(e => e.parentId === r.id)) add({ type: 'matrix-missing', severity: 'warning', message: `${who} est absente de la matrice ${m.name}.`, file: m.file });
+            const scope = (m.childDocs.length || m.childConfigured ? m.childDocs : nextDocs).map(d => d.key);
+            const concerned = targets.length ? targets.some(t => scope.includes(t.doc) && t.applicable !== false) : true;
+            if (applicable && concerned && !m.entries.some(e => e.parentId === r.id)) add({ type: 'matrix-missing', severity: 'warning', message: `${who} est absente de la matrice ${m.name}.`, file: m.file });
           }
           for (const x of matrixLinks) {
+            const forDocs = multi ? ` pour ${x.docs.map(docName).join(', ')}` : '';
             if (x.stale) add({ type: 'stale-coverage', severity: 'warning', message: `${who} : la matrice ${x.name} couvre la version ${x.parentVersion} (version courante ${r.version}).`, file: x.file, row: x.row });
-            if (x.status === 'NC') add({ type: 'non-compliant', severity: 'warning', message: `${who} déclarée non conforme (NC) dans ${x.name}.`, file: x.file, row: x.row });
-            if (x.status === 'PC') add({ type: 'partial', severity: 'info', message: `${who} partiellement conforme (PC) dans ${x.name}.`, file: x.file, row: x.row });
-            if (x.status === 'TR') add({ type: 'transferred', severity: 'info', message: `${who} transférée (TR) dans ${x.name}.`, file: x.file, row: x.row });
-            if (!applicable && (x.status === 'C' || x.status === 'PC')) add({ type: 'applicability', severity: 'info', message: `${who} n'est pas applicable (${lv.applicabilityExpr}) mais est déclarée ${STATUS_LABEL[x.status]} dans ${x.name}.`, file: x.file, row: x.row });
-            if (applicable && x.status === 'NA') add({ type: 'applicability', severity: 'warning', message: `${who} est applicable mais déclarée N/A dans ${x.name}.`, file: x.file, row: x.row });
+            if (x.status === 'NC') add({ type: 'non-compliant', severity: 'warning', message: `${who} déclarée non conforme (NC)${forDocs} dans ${x.name}.`, file: x.file, row: x.row });
+            if (x.status === 'PC') add({ type: 'partial', severity: 'info', message: `${who} partiellement conforme (PC)${forDocs} dans ${x.name}.`, file: x.file, row: x.row });
+            if (x.status === 'TR') add({ type: 'transferred', severity: 'info', message: `${who} transférée (TR)${forDocs} dans ${x.name}.`, file: x.file, row: x.row });
+            if ((filterNA || attr?.none) && (x.status === 'C' || x.status === 'PC')) add({ type: 'applicability', severity: 'info', message: `${who} n'est pas applicable (${info.applicability}) mais est déclarée ${STATUS_LABEL[x.status]} dans ${x.name}.`, file: x.file, row: x.row });
           }
           for (const c of children.values()) if (c.stale) {
             const cr = model.byUid.get(c.uid);
             add({ type: 'stale-coverage', severity: 'warning', message: `${who} : ${cr?.id} cite la version ${c.citedVersion} (version courante ${r.version}).` });
           }
-          const refChildren = [...children.values()].filter(c => c.via.has('reference'));
-          if (declared.length && declared.every(s => s === 'NC' || s === 'NA') && refChildren.length) {
-            add({ type: 'status-contradiction', severity: 'warning', message: `${who} est déclarée ${declared.map(s => STATUS_LABEL[s]).join('/')} mais est citée par ${refChildren.map(c => model.byUid.get(c.uid)?.id).join(', ')}.` });
+          if (targets.length) {
+            for (const t of targets) {
+              const refKids = t.kids.filter(u => children.get(u)?.via.has('reference'));
+              const rows = t.rows.map(k => matrixLinks[k]);
+              const inDoc = multi ? ` pour ${t.docName}` : '';
+              if (t.applicable === false && refKids.length) {
+                if (rows.some(x => x.status === 'NA')) add({ type: 'status-contradiction', severity: 'warning', message: `${who} est déclarée ${STATUS_LABEL.NA}${inDoc} mais est citée par ${ids(refKids)}.` });
+                else add({ type: 'applicability', severity: 'info', message: `${who} n'est pas applicable à ${t.docName} (${t.by}) mais est citée par ${ids(refKids)}.` });
+              } else if (t.status === 'NC' && refKids.length) {
+                add({ type: 'status-contradiction', severity: 'warning', message: `${who} est déclarée ${STATUS_LABEL.NC}${inDoc} mais est citée par ${ids(refKids)}.` });
+              }
+              const dl = rows.filter(x => x.status === 'C' || x.status === 'PC');
+              if (dl.length && !t.kids.length) add({ type: 'declared-without-link', severity: 'info', message: `${who} est déclarée ${[...new Set(dl.map(x => STATUS_LABEL[/** @type {string} */ (x.status)]))].join('/')}${inDoc} mais aucune exigence de ${t.docName} ne la cite.` });
+            }
+          } else {
+            const declared = matrixLinks.map(x => x.status).filter(Boolean);
+            const refChildren = [...children.values()].filter(c => c.via.has('reference'));
+            if (declared.length && declared.every(s => s === 'NC' || s === 'NA') && refChildren.length) add({ type: 'status-contradiction', severity: 'warning', message: `${who} est déclarée ${declared.map(s => STATUS_LABEL[/** @type {string} */ (s)]).join('/')} mais est citée par ${ids(refChildren.map(c => c.uid))}.` });
           }
-          if (declared.some(s => s === 'C' || s === 'PC') && !children.size) {
-            add({ type: 'declared-without-link', severity: 'info', message: `${who} est déclarée ${declared.filter(s => s === 'C' || s === 'PC').map(s => STATUS_LABEL[s]).join('/')} mais aucune exigence du niveau ${target} ne la cite.` });
-          }
-          if (!applicable && !declared.length && children.size) add({ type: 'applicability', severity: 'info', message: `${who} n'est pas applicable (${lv.applicabilityExpr}) mais est couverte par ${[...children.values()].map(c => model.byUid.get(c.uid)?.id).join(', ')}.` });
         } else if (applicable && !tlinks.length) {
           add({ type: 'untested', severity: 'warning', message: `${who} n'est couverte par aucun test.` });
         }
@@ -291,11 +420,11 @@ function buildTraceability(input) {
   }));
 
   return {
-    levels: levels.map(l => ({ name: l.name, index: l.index, docs: l.docs.map(d => ({ key: d.key, name: d.name })), applicability: l.applicabilityExpr })),
+    levels: levels.map(l => ({ name: l.name, index: l.index, docs: l.docs.map(d => ({ key: d.key, name: d.name })), applicability: l.applicabilityExpr, applicabilityAttribute: l.attribute })),
     testsName: input.testsName || 'Tests',
     reqs, issues, tests, matrices: matrices.map(m => ({ file: m.file, name: m.name, error: m.error, parentDocs: m.parentDocs.map(d => d.name), childDocs: m.childDocs.map(d => d.name), columns: m.columns, count: m.entries.length })),
     stats, docLevel, docByKey
   };
 }
 
-module.exports = { buildTraceability, LABELS, ISSUE_TYPES, RANK };
+module.exports = { buildTraceability, attributeApplicability, LABELS, ISSUE_TYPES, RANK, WORST };

@@ -193,12 +193,14 @@ Commande **Traçabilité : Créer la configuration** : génère le fichier à pa
 ```jsonc
 {
   "levels": [
-    { "name": "Système",    "documents": ["SYS_*.docx"], "applicability": "Applicabilité != Non" },
-    { "name": "Logiciel",   "documents": ["SRS_*.docx", "IHM_*.docx"] },
+    { "name": "Système",    "documents": ["SYS_*.docx"], "applicabilityAttribute": "Applicabilité" },
+    { "name": "Logiciel",   "documents": [{ "files": "SRS_Navigation*.docx", "alias": "Navigation" },
+                                          { "files": "SRS_IHM*.docx", "alias": "IHM" }] },
     { "name": "Conception", "documents": ["SDD_*.pdf"] }
   ],
   "matrices": [
     { "file": "matrices/Matrice_SRS_vs_SYS.xlsx" },                              // colonne « exigences enfants » présente
+    { "file": "matrices/Matrice_IHM_vs_SYS.xlsx", "child": "SRS_IHM*.docx" },
     { "file": "matrices/Matrice_SDD_vs_SRS.pdf", "parent": "SRS_*.docx", "child": "SDD_*.pdf" }  // lien défini à la main
   ],
   "tests": {
@@ -210,7 +212,13 @@ Commande **Traçabilité : Créer la configuration** : génère le fichier à pa
 }
 ```
 
-- **Niveaux** : du plus haut au plus bas ; seule la version la plus récente de chaque document est prise (`allVersions: true` pour toutes). `applicability` (syntaxe du filtre par attributs, par niveau ou globale) : les exigences non applicables n'ont pas à être couvertes.
+- **Niveaux** : du plus haut au plus bas ; seule la version la plus récente de chaque document est prise (`allVersions: true` pour toutes).
+- **Applicabilité, entre chaque document parent et chaque document enfant** : une exigence n'a à être couverte que par les documents enfants auxquels elle s'applique. Elle est déterminée par :
+  - la **matrice de compliance** : statut `N/A` → non applicable aux documents enfants de cette matrice ; une ligne dont la colonne **exigence enfant** ne cite que des exigences de certains documents → non applicable aux autres documents de la matrice ; tout autre statut → applicable ;
+  - un **attribut de l'exigence parent** (`applicabilityAttribute`, ex. `Applicabilité : Navigation, IHM`) : `Oui` / `Non`, ou la liste des documents enfants concernés (nom, famille ou `alias` du document) ;
+  - un filtre (`applicability`, syntaxe du filtre par attributs) : non applicable à tous les documents enfants.
+
+  La matrice l'emporte sur l'attribut ; un désaccord entre les deux est signalé. Sans aucune information, une exigence est couverte dès qu'un document enfant la couvre. Avec plusieurs documents applicables, son statut est le plus défavorable d'entre eux.
 - **Matrices de compliance** (`.xlsx`, `.csv`, `.pdf`) : colonnes **identifiant de l'exigence parent** et **statut de couverture** `C`, `PC`, `NC`, `N/A`, `TR` (ou Conforme, Partiellement conforme, Non conforme, Sans objet, Transféré…), détectées d'après les en-têtes et le contenu, ou imposées (`columns`). Le document couvrant est donné par une colonne **exigences enfants** si elle existe, sinon par `child`. Une colonne **version** (ou `SYS-001/2` dans la colonne parent) permet de détecter une couverture d'une version obsolète. **Toutes les autres colonnes** sont affichées et filtrables.
 - **Tests** :
   - **Robot Framework** : exigences citées dans `[Documentation]` et `[Tags]` des cas de test (et `Force Tags` / `Test Tags`), verdicts lus dans `output.xml` ;
@@ -218,9 +226,9 @@ Commande **Traçabilité : Créer la configuration** : génère le fichier à pa
   - **rapports PDF** : identifiant du test et verdict sur une même ligne (PASS/FAIL, OK/KO, Réussi/Échec, Bloqué, Non exécuté ; regex réglables `testPattern` / `verdictPattern`).
 
 ### Vues
-- **Couverture** : niveaux → documents (taux de couverture) → exigences avec leur statut, puis toute la chaîne en dessous (exigences enfants, statut de la matrice, tests et verdicts). Les tests se parcourent aussi par source.
+- **Couverture** : niveaux → documents (taux de couverture) → exigences avec leur statut, puis toute la chaîne en dessous (exigences enfants, statut de la matrice, tests et verdicts). Quand le niveau suivant compte plusieurs documents, une branche par document indique l'applicabilité (et d'où elle vient) et le statut. Les tests se parcourent aussi par source.
 - **Incohérences** : exigences non couvertes, absentes de la matrice, couvertes par une version obsolète (matrice, référence ou test), déclarées NC / N/A mais citées, C / PC sans lien, applicabilité contradictoire, identifiants de matrice ou de test introuvables, doublons, statuts illisibles, tests en échec / bloqués / non exécutés, exigences non testées.
-- **Tableau de couverture** (icône tableau) : chaîne des niveaux avec barres de répartition, puis tableau du document choisi (statuts, colonnes des matrices, enfants, tests, incohérences). Filtres par statut, recherche, **filtre par expression** (`Lot = Lot 1; Couverture ~ NC; Responsable ~ Martin` : attributs, colonnes des matrices, `Couverture`, `Statut matrice`, `Test`, `Applicable`, `Niveau`, `Incohérences`), clic sur une cellule pour ajouter une condition, export CSV. Clic sur une exigence, une ligne de matrice ou un test : ouverture à l'endroit concerné.
+- **Tableau de couverture** (icône tableau) : chaîne des niveaux avec barres de répartition, puis tableau du document choisi (statuts, colonnes des matrices, enfants, tests, incohérences). Filtres par statut, recherche, **filtre par expression** (`Lot = Lot 1; Couverture ~ NC; Non applicable à ~ IHM` : attributs, colonnes des matrices, `Couverture`, `Statut matrice`, `Test`, `Applicable`, `Applicable à`, `Non applicable à`, `Niveau`, `Incohérences`), colonne **Par document** (statut et applicabilité pour chaque document enfant), clic sur une cellule pour ajouter une condition, export CSV. Clic sur une exigence, une ligne de matrice ou un test : ouverture à l'endroit concerné.
 
 Les fichiers sont surveillés : la couverture est recalculée à chaque modification. Les matrices et rapports PDF ne sont pas indexés comme spécifications.
 
@@ -244,7 +252,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 58 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
+- `npm test` : 60 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

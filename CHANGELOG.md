@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.10.0
+- Traçabilité : **applicabilité entre chaque document parent et chaque document enfant**.
+  - Matrice de compliance : `N/A` → non applicable aux documents enfants de la matrice ; colonne « exigence enfant » ne citant que certains documents → non applicable aux autres. N/A n'est plus signalé comme une incohérence.
+  - Attribut de l'exigence parent (`applicabilityAttribute`) : Oui / Non ou liste des documents enfants (nom, famille ou `alias`).
+  - Couverture évaluée document par document : exigence non couverte par un document auquel elle s'applique, absente d'une matrice seulement si elle concerne ses documents, désaccord matrice / attribut, valeur d'attribut inconnue, N/A ou non applicable mais citée.
+  - Vue Couverture : une branche par document enfant ; tableau : colonne « Par document », champs de filtre `Applicable à` / `Non applicable à`.
+- Exemple : deuxième document du niveau Logiciel (SRS IHM) et sa matrice.
+
 ## 1.9.0
 - **Mode traçabilité** : nouveau conteneur **Traçabilité** dans la barre d'activité (vues *Couverture* et *Incohérences*) et **tableau de couverture**.
   - Plusieurs niveaux de spécification, chacun avec plusieurs documents, décrits dans `.specnav/traceability.json` (commande de création, schéma JSON).

@@ -137,7 +137,7 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
   test('traçabilité : chaîne complète sur les exemples (Système → Logiciel → Conception → Tests)', async () => {
     const m = new SpecModel();
     m.options = { ...DEFAULT_OPTIONS };
-    for (const f of fs.readdirSync(EX).filter(f => /\.(docx|pdf)$/.test(f))) m.setSpec(f, { name: f, path: path.join(EX, f), text: await extractText(path.join(EX, f), { vendorDir: VENDOR, pdfEngine: 'pdfjs' }) });
+    for (const f of [...fs.readdirSync(EX).filter(f => /\.(docx|pdf)$/.test(f)), 'tracabilite/specs/SRS_IHM_v1.0.docx']) m.setSpec(f, { name: path.basename(f), path: path.join(EX, f), text: await extractText(path.join(EX, f), { vendorDir: VENDOR, pdfEngine: 'pdfjs' }) });
     m.rebuild();
     const cfg = JSON.parse(fs.readFileSync(path.join(EX, '.specnav', 'traceability.json'), 'utf8'));
     const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
@@ -152,26 +152,41 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.deepStrictEqual(src.tests.map(t => `${t.id}:${t.results.map(r => r.verdict).join('+')}`), ['TC-001:PASS+PASS', 'TC-002:FAIL+FAIL', 'TC-003:PASS', 'TC-004:', 'TC-010:BLOCKED', 'TC-011:PASS']);
     const r = buildTraceability({ model: m, levels: cfg.levels, matrices: src.matrices, tests: src.tests });
     TRACE = r;
-    assert.deepStrictEqual(r.levels.map(l => `${l.name}:${l.docs.map(d => d.name).join(',')}`), ['Système:SYS_Spec_v1.0.docx', 'Logiciel:SRS_Navigation_v2.0.docx', 'Conception:SDD_Navigation_v1.0.pdf']);
+    assert.deepStrictEqual(r.levels.map(l => `${l.name}:${l.docs.map(d => d.name).join(',')}`), ['Système:SYS_Spec_v1.0.docx', 'Logiciel:SRS_IHM_v1.0.docx,SRS_Navigation_v2.0.docx', 'Conception:SDD_Navigation_v1.0.pdf']);
     const st = Object.fromEntries([...r.reqs.values()].map(q => [q.id, q.isLeaf ? q.testStatus : q.status]));
     assert.deepStrictEqual(st, {
-      'SYS-001': 'C', 'SYS-002': 'C', 'SYS-003': 'PC', 'SYS-004': 'NC', 'SYS-005': 'NA', 'SYS-006': 'LINK',
+      'SYS-001': 'C', 'SYS-002': 'C', 'SYS-003': 'NONE', 'SYS-004': 'NC', 'SYS-005': 'NA', 'SYS-006': 'LINK',
+      'SRS-IHM-001': 'NONE', 'SRS-IHM-002': 'NONE',
       'SRS-NAV-001': 'C', 'SRS-NAV-002': 'C', 'SRS-NAV-003': 'PC', 'SRS-NAV-010': 'NC', 'SRS-NAV-007': 'C', 'SRS-NAV-005': 'TR', 'SRS-NAV-008': 'NONE',
       'SDD-NAV-001': 'PASS', 'SDD-NAV-002': 'FAIL', 'SDD-NAV-003': 'UNTESTED', 'SDD-NAV-004': 'BLOCKED'
     });
     const get = id => [...r.reqs.values()].find(q => q.id === id);
     assert.strictEqual(get('SYS-006').applicable, false);
+    // Applicabilité par document enfant
+    const tg = id => Object.fromEntries(get(id).targets.map(t => [t.docName.replace(/_v.*$/, ''), `${t.applicable}:${t.status}`]));
+    assert.deepStrictEqual(tg('SYS-001'), { SRS_IHM: 'true:C', SRS_Navigation: 'true:C' });
+    assert.deepStrictEqual(tg('SYS-002'), { SRS_IHM: 'false:NA', SRS_Navigation: 'true:C' }, 'N/A dans la matrice IHM');
+    assert.deepStrictEqual(tg('SYS-003'), { SRS_IHM: 'true:NONE', SRS_Navigation: 'true:PC' }, 'attribut « Navigation, IHM »');
+    assert.deepStrictEqual(tg('SYS-004'), { SRS_IHM: 'false:NA', SRS_Navigation: 'true:NC' }, 'attribut « Navigation »');
+    assert.deepStrictEqual(tg('SYS-005'), { SRS_IHM: 'false:NA', SRS_Navigation: 'false:NA' });
+    assert.strictEqual(get('SYS-005').applicable, false, 'N/A pour tous les documents enfants');
+    assert.ok(/attribut Applicabilité = Navigation/.test(get('SYS-004').targets.find(t => /IHM/.test(t.docName)).by));
     assert.ok(get('SRS-NAV-001').children.find(c => c.stale && c.citedVersion === '1'), 'SDD-NAV-001 cite une version obsolète');
     assert.ok(get('SRS-NAV-001').tests.find(t => t.id === 'TC-003' && t.stale));
     assert.ok(get('SYS-002').matrix[0].stale);
     const types = {};
     for (const i of r.issues) types[i.type] = (types[i.type] || 0) + 1;
     assert.deepStrictEqual(types, {
-      'matrix-unknown-parent': 1, 'test-unknown-req': 1, 'stale-coverage': 2, partial: 2, 'non-compliant': 2, 'status-contradiction': 2,
-      applicability: 2, 'stale-test': 1, transferred: 1, uncovered: 1, 'matrix-missing': 1, 'test-failed': 2, untested: 1
+      'matrix-unknown-parent': 1, 'test-unknown-req': 1, 'stale-coverage': 2, partial: 2, 'non-compliant': 2, 'status-contradiction': 3,
+      applicability: 1, 'stale-test': 1, transferred: 1, uncovered: 4, 'matrix-missing': 2, 'test-failed': 2, untested: 1
     });
+    const msg = type => r.issues.filter(i => i.type === type).map(i => i.message).join('\n');
+    assert.ok(/SYS-002\/2 est déclarée N\/A pour SRS_IHM_v1\.0\.docx mais est citée par SRS-IHM-002/.test(msg('status-contradiction')), msg('status-contradiction'));
+    assert.ok(/SYS-003\/1 n'est couverte par aucune exigence de SRS_IHM_v1\.0\.docx/.test(msg('uncovered')));
+    assert.ok(/SYS-003\/1 est absente de la matrice .*Matrice_IHM_vs_SYS/.test(msg('matrix-missing')));
+    assert.ok(!/SYS-004/.test(msg('matrix-missing')), 'SYS-004 non applicable à l\'IHM : absente de la matrice IHM sans incohérence');
     const sys = r.stats.find(s => s.docName === 'SYS_Spec_v1.0.docx');
-    assert.deepStrictEqual([sys.total, sys.applicable, sys.notApplicable], [6, 5, 1]);
+    assert.deepStrictEqual([sys.total, sys.applicable, sys.notApplicable], [6, 4, 2]);
   });
 
   test('traçabilité : toutes les versions d\'un niveau et applicabilité par défaut', () => {
@@ -192,6 +207,58 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     const r2 = buildTraceability({ model: m, levels: [{ name: 'A', documents: ['A_*.docx'] }, { name: 'B', documents: ['B_*.docx'] }], matrices: [], tests: [] });
     assert.ok(r2.issues.some(i => i.type === 'untested' && /B-001/.test(i.message)));
     assert.ok(r2.issues.some(i => i.type === 'uncovered' && /A-002/.test(i.message)));
+  });
+
+  test('traçabilité : applicabilité par document enfant (matrice N/A, colonne enfant, attribut)', () => {
+    const { attributeApplicability } = require('../src/trace/engine');
+    const m = new SpecModel();
+    m.options = { ...DEFAULT_OPTIONS };
+    const reqTxt = (id, title, body, attrs = []) => `[${id}] (${title})\n${body}\n${attrs.map(([k, v]) => `${k}: ${v}`).join('\n')}\n[ReqEnd]`;
+    m.setSpec('p', { name: 'SYS_v1.docx', path: '/x/SYS_v1.docx', text: [
+      reqTxt('P-001/1', 'Un', 'Texte.'), reqTxt('P-002/1', 'Deux', 'Texte.'), reqTxt('P-003/1', 'Trois', 'Texte.', [['Applicabilité', 'Bord']]),
+      reqTxt('P-004/1', 'Quatre', 'Texte.', [['Applicabilité', 'Bord; Sol']]), reqTxt('P-005/1', 'Cinq', 'Texte.', [['Applicabilité', 'Bord, Lune']])].join('\n') });
+    m.setSpec('a', { name: 'SSS_Bord_v1.docx', path: '/x/SSS_Bord_v1.docx', text: [reqTxt('B-001/1', 'B1', 'Couvre P-001/1.'), reqTxt('B-002/1', 'B2', 'Couvre P-004/1.')].join('\n') });
+    m.setSpec('b', { name: 'SSS_Sol_v1.docx', path: '/x/SSS_Sol_v1.docx', text: [reqTxt('S-001/1', 'S1', 'Couvre P-002/1.'), reqTxt('S-002/1', 'S2', 'Couvre P-003/1.')].join('\n') });
+    m.rebuild();
+    const entry = (parentId, status, childIds = []) => ({ parentId, status, rawStatus: status === 'NA' ? 'N/A' : status, childIds: childIds.map(id => ({ id })), extra: {}, row: 1, sheet: 'F' });
+    // Matrice commune aux deux documents enfants, avec colonne « exigence enfant »
+    const matrix = { entries: [entry('P-001', 'C', ['B-001']), entry('P-002', 'NA'), entry('P-003', 'C', ['S-002']), entry('P-004', 'C', ['B-002'])], columns: {}, warnings: [] };
+    const r = buildTraceability({
+      model: m, applicabilityAttribute: 'Applicabilité',
+      levels: [{ name: 'Système', documents: ['SYS_*.docx'] }, { name: 'Sous-système', documents: [{ files: 'SSS_Bord*.docx', alias: 'Bord' }, { files: 'SSS_Sol*.docx', alias: ['Sol', 'Segment sol'] }] }],
+      matrices: [{ file: 'm.xlsx', name: 'm.xlsx', parent: 'SYS_*.docx', child: 'SSS_*.docx', matrix: /** @type {any} */ (matrix) }], tests: []
+    });
+    const get = id => [...r.reqs.values()].find(q => q.id === id);
+    const tg = id => get(id).targets.map(t => `${t.docName.slice(4, 7)}=${t.applicable}:${t.status}`).join(' ');
+    // P-001 : la colonne enfant ne cite que Bord → non applicable à Sol
+    assert.strictEqual(tg('P-001'), 'Bor=true:C Sol=false:NA');
+    assert.strictEqual(get('P-001').status, 'C');
+    assert.ok(/cite des exigences d'un autre document/.test(get('P-001').targets[1].by));
+    // P-002 : N/A pour toute la matrice, mais citée par S-001 → contradiction
+    assert.strictEqual(get('P-002').applicable, false);
+    assert.ok(get('P-002').issues.some(i => i.type === 'status-contradiction' && /SSS_Sol/.test(i.message)));
+    // P-003 : attribut « Bord » mais la matrice la couvre par Sol → désaccord signalé, la matrice l'emporte
+    assert.strictEqual(tg('P-003'), 'Bor=false:NA Sol=true:C');
+    assert.strictEqual(get('P-003').issues.filter(i => i.type === 'applicability').length, 2, get('P-003').issues.map(i => i.message).join('\n'));
+    // P-004 : attribut « Bord; Sol », matrice ne cite que Bord → Sol non applicable d'après la matrice, désaccord
+    assert.strictEqual(tg('P-004'), 'Bor=true:C Sol=false:NA');
+    assert.ok(get('P-004').issues.some(i => i.type === 'applicability' && /applicable à SSS_Sol/.test(i.message)));
+    // P-005 : absente de la matrice ; « Lune » ne correspond à aucun document
+    assert.strictEqual(tg('P-005'), 'Bor=true:NONE Sol=false:NA');
+    assert.ok(get('P-005').issues.some(i => i.type === 'uncovered' && /SSS_Bord/.test(i.message)));
+    assert.ok(get('P-005').issues.some(i => i.type === 'applicability' && /« Lune »/.test(i.message)));
+    assert.ok(get('P-005').issues.some(i => i.type === 'matrix-missing'));
+    // Valeurs Oui / Non de l'attribut
+    const one = attrs => attributeApplicability(/** @type {any} */ ({ attributes: attrs }), 'applicabilite', []);
+    assert.ok(one([{ key: 'Applicabilité', value: 'Oui' }]).all);
+    assert.ok(one([{ key: 'Applicabilité', value: 'N/A' }]).none);
+    assert.ok(one([{ key: 'Applicabilité', value: 'sans objet' }]).none);
+    assert.strictEqual(one([{ key: 'Autre', value: 'Non' }]), null);
+    // Sans aucune information : un seul document enfant suffit
+    const r2 = buildTraceability({ model: m, levels: [{ name: 'Système', documents: ['SYS_*.docx'] }, { name: 'Sous-système', documents: ['SSS_*.docx'] }], matrices: [], tests: [] });
+    const p1 = [...r2.reqs.values()].find(q => q.id === 'P-001');
+    assert.deepStrictEqual([p1.status, p1.targets.map(t => t.applicable).join()], ['LINK', ',']);
+    assert.ok(!p1.issues.some(i => i.type === 'uncovered'));
   });
 
   // ----------------------------------------------------------------- vues dans VS Code (simulé)
@@ -230,7 +297,7 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.deepStrictEqual(sources, ['Robot Framework', 'Squash TM (export)']);
     // Incohérences
     const issues = vs.__state.treeViews.find(t => t.id === 'specNav.traceIssues');
-    assert.ok(issues.badge && issues.badge.value === TRACE.issues.length, 'badge du nombre d\'incohérences');
+    assert.ok(issues.badge && issues.badge.value === trace.result.issues.length, 'badge du nombre d\'incohérences');
     const groups = issues.treeDataProvider.getChildren();
     assert.ok(groups.length >= 10);
     // Filtre (colonne de matrice) appliqué à l'arbre
@@ -241,6 +308,47 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.deepStrictEqual(cov.getChildren(docs[0]).map(n => cov.getTreeItem(n).label.split(/[\s/]/)[0]), ['SYS-004']);
     await vs.__state.commands.get('specNav.trace.clearFilter')();
     assert.strictEqual(trace.filter, null);
+  });
+
+  test('extension : une branche par document enfant (applicabilité)', async () => {
+    const { ext, vs } = ctx();
+    const trace = ext.trace;
+    const ihm = path.join(TR, 'specs', 'SRS_IHM_v1.0.docx');
+    vs.__state.files.push(ihm);
+    try {
+      await ext.index.refresh();
+      await trace.reload(false);
+      await waitTrace(trace);
+      const cov = vs.__state.treeViews.find(t => t.id === 'specNav.traceCoverage').treeDataProvider;
+      const top = cov.getChildren();
+      assert.strictEqual(cov.getChildren(top[1]).length, 2, 'deux documents au niveau Logiciel');
+      const sys2 = cov.getChildren(cov.getChildren(top[0])[0]).find(n => cov.getTreeItem(n).label.startsWith('SYS-002'));
+      const kids = cov.getChildren(sys2);
+      const tgs = kids.filter(n => n.k === 'target').map(n => cov.getTreeItem(n));
+      assert.deepStrictEqual(tgs.map(i => i.label), ['→ SRS_IHM_v1.0.docx', '→ SRS_Navigation_v2.0.docx']);
+      assert.ok(/^non applicable · matrice : N\/A/.test(tgs[0].description), tgs[0].description);
+      assert.ok(/^C · applicable/.test(tgs[1].description), tgs[1].description);
+      const ihmBranch = kids.filter(n => n.k === 'target')[0];
+      assert.deepStrictEqual(cov.getChildren(ihmBranch).map(n => n.k).sort(), ['matrix', 'req']);
+      // Filtre « Non applicable à »
+      trace.setFilter('Non applicable à ~ IHM');
+      assert.deepStrictEqual(cov.getChildren(cov.getChildren(top[0])[0]).map(n => cov.getTreeItem(n).label.split('/')[0]), ['SYS-002', 'SYS-004', 'SYS-005', 'SYS-006']);
+      trace.setFilter('');
+      // Tableau : colonne « Par document »
+      await vs.__state.commands.get('specNav.trace.showDashboard')([...trace.index.model.specs.values()].find(s => /SYS_Spec/.test(s.name)).key);
+      const panel = vs.__state.panels.filter(p => p.viewType === 'specNav.traceDashboard').pop();
+      panel.receive({ type: 'ready' });
+      const d = panel.posted.filter(m => m.type === 'data').pop();
+      fs.writeFileSync(path.join(__dirname, 'out-trace-sys.json'), JSON.stringify(d));
+      assert.deepStrictEqual(d.rows.find(r => r.id === 'SYS-003').targets.map(t => `${t.name}:${t.applicable}:${t.status}`), ['SRS_IHM_v1.0.docx:true:NONE', 'SRS_Navigation_v2.0.docx:true:PC']);
+      assert.strictEqual(d.rows.find(r => r.id === 'SYS-003').applicability, 'Applicabilité = Navigation, IHM');
+      panel.dispose();
+    } finally {
+      vs.__state.files.pop();
+      await ext.index.refresh();
+      await trace.reload(false);
+      await waitTrace(trace);
+    }
   });
 
   test('extension : tableau de couverture (colonnes de matrice, filtre, ouverture des sources)', async () => {
@@ -298,7 +406,8 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
       await vs.__state.commands.get('specNav.trace.init')();
       const cfg = JSON.parse(fs.readFileSync(file, 'utf8'));
       assert.deepStrictEqual(cfg.levels.map(l => l.documents.join(',')), ['SYS_Spec*.docx', 'SRS_Navigation*.docx', 'SDD_Navigation*.pdf,TST_Navigation*.pdf']);
-      assert.deepStrictEqual(cfg.matrices.map(m => m.file), ['tracabilite/matrices/Matrice_SDD_vs_SRS.pdf', 'tracabilite/matrices/Matrice_SRS_vs_SYS.xlsx']);
+      assert.deepStrictEqual(cfg.matrices.map(m => m.file), ['tracabilite/matrices/Matrice_IHM_vs_SYS.xlsx', 'tracabilite/matrices/Matrice_SDD_vs_SRS.pdf', 'tracabilite/matrices/Matrice_SRS_vs_SYS.xlsx']);
+      assert.strictEqual(cfg.applicabilityAttribute, 'Applicabilité');
       assert.deepStrictEqual(cfg.tests.robot, ['**/*.robot']);
       assert.deepStrictEqual(cfg.tests.robotResults, ['**/output*.xml']);
       assert.deepStrictEqual(cfg.tests.reports.map(r => r.files), ['tracabilite/rapports/Rapport_essais_C3.pdf']);
