@@ -23,7 +23,7 @@ const DEFAULT_OPTIONS = {
    * Les lignes suivantes qui ne sont pas un nouvel attribut prolongent la valeur (texte sur plusieurs lignes).
    * « | » et la tabulation sont aussi acceptés (tableaux Word à 2 colonnes).
    */
-  attributePattern: "^\\s*(?<key>[A-Za-zÀ-ÿ][\\wÀ-ÿ'’.\\/\\-]*(?: [\\wÀ-ÿ'’.\\/\\-]+){0,3})\\s*(?::|\\||\\t)(?!//)\\s*(?<value>.*?)\\s*$",
+  attributePattern: "^\\s*(?<key>[A-Za-zÀ-ÿ][\\wÀ-ÿ'’.\\/\\-()&#+]*(?: [\\wÀ-ÿ'’.\\/\\-()&#+]+){0,3})\\s*(?::|\\||\\t)(?!//)\\s*(?<value>.*?)\\s*$",
   /** Note « Note : <texte> » (texte sur une ou plusieurs lignes), distincte des attributs : groupe nommé `text`. Vide = désactivé. */
   notePattern: '^\\s*(?:[Nn]otes?|NOTES?)\\s*:\\s*(?<text>.*?)\\s*$',
   /** Si non vide, seules ces clés (insensible à la casse) ouvrent un attribut : évite qu'une phrase « … : … » du texte soit prise pour un attribut. */
@@ -71,3 +71,15 @@ const DEFAULT_OPTIONS = {
 };
 
 module.exports = { DEFAULT_OPTIONS };
+
+/**
+ * Anciennes valeurs par défaut : un paramètre resté à l'une d'elles (écrit par la commande « écrire les regex
+ * par défaut » d'une version précédente) est remplacé par la valeur par défaut actuelle.
+ * @type {Record<string, string[]>}
+ */
+const LEGACY_DEFAULTS = {
+  // < 1.14 : parenthèses, « & », « # », « + » refusés dans la clé (« Product Option(s) »)
+  attributePattern: ["^\\s*(?<key>[A-Za-zÀ-ÿ][\\wÀ-ÿ'’.\\/\\-]*(?: [\\wÀ-ÿ'’.\\/\\-]+){0,3})\\s*(?::|\\||\\t)(?!//)\\s*(?<value>.*?)\\s*$"]
+};
+
+module.exports.LEGACY_DEFAULTS = LEGACY_DEFAULTS;

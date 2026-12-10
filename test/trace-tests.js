@@ -368,6 +368,25 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.deepStrictEqual(sel('Couverture ~ NC || Test ~ Échec'), ['SDD-NAV-002', 'SRS-NAV-010', 'SYS-004']);
   });
 
+  test('attributs : clés avec parenthèses et « & # + », filtre d\'applicabilité', () => {
+    const { parseRequirements } = require('../src/core/parser');
+    const { LEGACY_DEFAULTS } = require('../src/core/defaults');
+    const { resolveFileOptions } = require('../src/core/fileOverrides');
+    const text = ['[A-001/1] (Un)', 'Le système doit X (voir note) : rapide.', 'Product Option(s): OPT1', 'Allocation (SW): BACK', 'R&D Owner: Bob', '[ReqEnd]',
+      '[A-002/1] (Deux)', 'Texte.', 'Req Allocation: BACK, FRONT', '[ReqEnd]', '[A-003/1] (Trois)', 'Texte.', 'Allocation (SW): FRONT', '[ReqEnd]'].join('\n');
+    const reqs = parseRequirements(text, compileOptions(DEFAULT_OPTIONS)).requirements;
+    assert.deepStrictEqual(reqs[0].attributes.map(a => `${a.key}=${a.value}`), ['Product Option(s)=OPT1', 'Allocation (SW)=BACK', 'R&D Owner=Bob']);
+    assert.strictEqual(reqs[0].text, 'Le système doit X (voir note) : rapide.');
+    const { parseFilter, matchesFilter } = require('../src/core/attrFilter');
+    const f = parseFilter('Allocation (SW) ~ BACK || Req Allocation ~ BACK');
+    assert.deepStrictEqual(reqs.map(r => matchesFilter(r, f)), [true, true, false]);
+    // Ancienne valeur par défaut recopiée dans les paramètres ou une règle de fichier
+    const old = LEGACY_DEFAULTS.attributePattern[0];
+    assert.notStrictEqual(old, DEFAULT_OPTIONS.attributePattern);
+    const o = resolveFileOptions({ ...DEFAULT_OPTIONS, fileOverrides: [{ files: '*.docx', attributePattern: old }] }, 'a.docx').options;
+    assert.strictEqual(o.attributePattern, DEFAULT_OPTIONS.attributePattern);
+  });
+
   // ----------------------------------------------------------------- vues dans VS Code (simulé)
   const waitTrace = async trace => {
     for (let i = 0; i < 400 && (!trace.result || trace.loading); i++) await new Promise(r => setTimeout(r, 25));

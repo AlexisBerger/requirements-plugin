@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.14.0
+- Attributs : la clé peut contenir des parenthèses et `& # +` (`Product Option(s): …`, `Allocation (SW): …`, `R&D Owner: …`). Avant, la ligne était rattachée au texte ou à l'attribut précédent, et l'attribut était invisible pour les filtres (dont le filtre d'applicabilité).
+- Un paramètre `attributePattern` resté à l'ancienne valeur par défaut (recopiée dans settings.json ou dans une règle `fileOverrides`) est remplacé automatiquement par la nouvelle.
+
 ## 1.13.0
 - Filtres (attributs, comparaison, traçabilité) : **`||`** = ou entre groupes de conditions, `;` restant prioritaire : `Couverture ~ NC || Test ~ FAIL; Lot = Lot 1` = « NC » ou « échec du lot 1 ».
 - Assistant de filtre : choix « Ajouter comme alternative (OU) » ; ajout d'une condition (assistant, clic sur une cellule du tableau de couverture) appliqué à chaque groupe.

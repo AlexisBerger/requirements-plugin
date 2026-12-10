@@ -3,6 +3,7 @@
 
 const vscode = require('vscode');
 const { SETTINGS } = require('./configSchema');
+const { LEGACY_DEFAULTS } = require('./core/defaults');
 
 /** Lit un paramètre `specNav.<key>` avec sa valeur par défaut du schéma. */
 function setting(/** @type {string} */ key) {
@@ -15,7 +16,10 @@ function coreOptions() {
   const cfg = vscode.workspace.getConfiguration('specNav');
   /** @type {Record<string, any>} */
   const o = {};
-  for (const s of SETTINGS) if (s.option) o[s.option] = cfg.get(s.key, s.default);
+  for (const s of SETTINGS) if (s.option) {
+    const v = cfg.get(s.key, s.default);
+    o[s.option] = LEGACY_DEFAULTS[s.option]?.includes(/** @type {any} */ (v)) ? s.default : v;
+  }
   return o;
 }
 

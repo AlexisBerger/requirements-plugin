@@ -52,7 +52,7 @@ L'en-tête est **strict** : version obligatoire, titre entre parenthèses (ou ab
 - Désactivable avec `specNav.references.checkReferenceVersions` ; gravité réglable avec `specNav.diagnostics.staleReferences`.
 
 Les attributs sont reconnus :
-- en fin d'exigence, sous la forme `<clé>: <texte>` (clé de 1 à 4 mots). **Le texte peut s'étendre sur plusieurs lignes** : toute ligne qui n'est pas un nouvel attribut prolonge le précédent (y compris une liste à puces, ou une ligne contenant `:` qui commence par une minuscule), et le texte peut commencer à la ligne suivante :
+- en fin d'exigence, sous la forme `<clé>: <texte>` (clé de 1 à 4 mots, pouvant contenir `( ) & # + . / -`, ex. `Product Option(s)`, `R&D Owner`). **Le texte peut s'étendre sur plusieurs lignes** : toute ligne qui n'est pas un nouvel attribut prolonge le précédent (y compris une liste à puces, ou une ligne contenant `:` qui commence par une minuscule), et le texte peut commencer à la ligne suivante :
   ```
   Priorité: Haute
   Description: Le temps est mesuré
@@ -255,7 +255,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 66 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
+- `npm test` : 67 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

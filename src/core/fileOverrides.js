@@ -1,6 +1,8 @@
 // @ts-check
 'use strict';
 
+const { DEFAULT_OPTIONS, LEGACY_DEFAULTS } = require('./defaults');
+
 /**
  * Regex différentes selon le fichier : `fileOverrides` est une liste de règles
  * `{ files: "<glob>", startPattern?: …, endPattern?: …, … }`. Toutes les règles dont le motif
@@ -79,7 +81,10 @@ function resolveFileOptions(options, file) {
     const globs = Array.isArray(rule.files) ? rule.files : [rule.files];
     if (!globs.some(g => typeof g === 'string' && files.some(f => matchesGlob(g, f)))) return;
     matched.push(k);
-    for (const key of OVERRIDABLE) if (rule[key] !== undefined && rule[key] !== null) merged[key] = rule[key];
+    for (const key of OVERRIDABLE) if (rule[key] !== undefined && rule[key] !== null) {
+      // Ancienne valeur par défaut recopiée dans la règle → valeur par défaut actuelle
+      merged[key] = LEGACY_DEFAULTS[key]?.includes(rule[key]) ? /** @type {any} */ (DEFAULT_OPTIONS)[key] : rule[key];
+    }
   });
   return { options: matched.length ? merged : options, matched };
 }
