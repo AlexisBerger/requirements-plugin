@@ -53,6 +53,8 @@ L'en-tête est **strict** : version obligatoire, titre entre parenthèses (ou ab
 
 Les attributs sont reconnus :
 - en fin d'exigence, sous la forme `<clé>: <texte>` (clé de 1 à 4 mots, pouvant contenir `( ) & # + . / -`, ex. `Product Option(s)`, `R&D Owner`). **Le texte peut s'étendre sur plusieurs lignes** : toute ligne qui n'est pas un nouvel attribut prolonge le précédent (y compris une liste à puces, ou une ligne contenant `:` qui commence par une minuscule), et le texte peut commencer à la ligne suivante :
+
+Les attributs se placent après le texte de l'exigence ou **en tête**, juste après l'en-tête (`Allocation : BACK;` puis le texte). En tête, une valeur peut tenir sur plusieurs lignes si c'est une liste (lignes terminées par `;` ou `,`, ou puces) : `Allocation :` / `BACK;` / `FRONT;`. La première ligne qui ressemble à une phrase d'exigence (« doit », « shall »…) commence le texte.
   ```
   Priorité: Haute
   Description: Le temps est mesuré
@@ -265,7 +267,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 73 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
+- `npm test` : 74 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

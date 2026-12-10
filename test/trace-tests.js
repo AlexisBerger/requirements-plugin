@@ -585,6 +585,26 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.strictEqual(tg(r3, 'P-001'), 'LINK|Bor=LINK:matrix Sol=LINK:matrix');
   });
 
+  test('attributs en tête de l\'exigence (avant le texte), valeurs sur plusieurs lignes', () => {
+    const { parseRequirements } = require('../src/core/parser');
+    const { parseFilter, matchesFilter } = require('../src/core/attrFilter');
+    const one = t => parseRequirements(t.join('\n'), compileOptions(DEFAULT_OPTIONS)).requirements[0];
+    const show = r => `${r.attributes.map(a => `${a.key}=${a.value.replace(/\n/g, '/')}`).join(' ; ')} | ${r.text.replace(/\n/g, '/')}`;
+    assert.strictEqual(show(one(['[A-001/1] (Un)', 'Allocation : BACK;', 'Le système doit X.', '[ReqEnd]'])), 'Allocation=BACK; | Le système doit X.');
+    assert.strictEqual(show(one(['[A-001/1] (Un)', 'Allocation : ', 'BACK;', 'FRONT;', 'Le système doit X.', 'Statut : Validé', '[ReqEnd]'])), 'Allocation=BACK;/FRONT; ; Statut=Validé | Le système doit X.');
+    assert.strictEqual(show(one(['[A-001/1] (Un)', 'Allocation : BACK;', 'Priorité : Haute', 'Le logiciel doit Y.', '[ReqEnd]'])), 'Allocation=BACK; ; Priorité=Haute | Le logiciel doit Y.');
+    assert.strictEqual(show(one(['[A-001/1] (Un)', 'Allocation :', '- BACK', '- FRONT', 'Le logiciel doit Y.', '[ReqEnd]'])), 'Allocation=- BACK/- FRONT | Le logiciel doit Y.');
+    // Une première ligne qui ressemble à une phrase reste du texte ; le cas habituel est inchangé
+    assert.strictEqual(show(one(['[A-001/1] (Un)', 'Objectif : le système doit faire X.', 'Suite.', 'Statut : OK', '[ReqEnd]'])), 'Statut=OK | Objectif : le système doit faire X./Suite.');
+    assert.strictEqual(show(one(['[A-001/1] (Un)', 'Le système doit X.', 'Allocation : BACK;', '[ReqEnd]'])), 'Allocation=BACK; | Le système doit X.');
+    assert.strictEqual(show(one(['[A-001/1] (Un)', 'Allocation : BACK', 'Calcul de la route', 'Le logiciel doit Y.', '[ReqEnd]'])), 'Allocation=BACK | Calcul de la route/Le logiciel doit Y.');
+    // Filtre d'applicabilité sur les deux formes d'attribut
+    const f = parseFilter('Allocation ~ BACK || Req Allocation ~ BACK');
+    const reqs = parseRequirements(['[A-001/1] (Un)', 'Allocation : ', 'BACK;', 'FRONT;', 'Le système doit X.', '[ReqEnd]',
+      '[A-002/1] (Deux)', 'Allocation : FRONT;', 'Le système doit Y.', '[ReqEnd]', '[A-003/1] (Trois)', 'Texte.', 'Req Allocation : BACK', '[ReqEnd]'].join('\n'), compileOptions(DEFAULT_OPTIONS)).requirements;
+    assert.deepStrictEqual(reqs.map(r => matchesFilter(r, f)), [true, false, true]);
+  });
+
   // ----------------------------------------------------------------- vues dans VS Code (simulé)
   const waitTrace = async trace => {
     for (let i = 0; i < 400 && (!trace.result || trace.loading); i++) await new Promise(r => setTimeout(r, 25));

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.20.0
+- Attributs placés **en tête** de l'exigence (juste après l'en-tête, avant le texte) reconnus, y compris sur plusieurs lignes (`Allocation :` / `BACK;` / `FRONT;`). Avant, la première ligne du corps était toujours du texte : l'attribut était invisible pour les filtres, dont le filtre d'applicabilité (`Allocation ~ BACK || Req Allocation ~ BACK` ne retenait aucune exigence de ces documents).
+
 ## 1.19.0
 - Traçabilité : quand **aucune matrice n'est déclarée** entre un document et un document enfant, la compliance découle de la traçabilité définie dans le document enfant — exigence citée dans sa version courante → **C** (« traçabilité » dans le tableau, « par traçabilité » dans l'arbre) au lieu de « Liée ». Citée seulement dans une version obsolète : « Liée » avec avertissement. Une matrice déclarée pour ce couple de documents reste prioritaire. Option `complianceWithoutMatrix: false` pour l'ancien comportement.
 
