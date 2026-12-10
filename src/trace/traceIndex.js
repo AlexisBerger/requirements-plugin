@@ -3,6 +3,7 @@
 
 const vscode = require('vscode');
 const path = require('path');
+const { isAbsoluteGlob, splitAbsolute, relativeGlob, walkGlob } = require('./globs');
 const fs = require('fs');
 const { loadSources, FileCache } = require('./loader');
 const { buildTraceability } = require('./engine');
@@ -77,7 +78,9 @@ class TraceIndex {
       if (!Array.isArray(cfg.levels) || !cfg.levels.length) throw new Error('« levels » doit lister au moins un niveau de spécification.');
       this.config = cfg;
     } catch (e) {
-      this.configError = `${path.basename(this.configUri.fsPath)} : ${/** @type {Error} */ (e).message}`;
+      const hint = /"[A-Za-z]:\\[^\\]/.test(text) || /[^\\]\\[*.]/.test(text)
+        ? ' — dans un fichier JSON, doublez les « \\ » des chemins Windows (C:\\\\tests\\\\**\\\\*.robot) ou utilisez « / » (C:/tests/**/*.robot).' : '';
+      this.configError = `${path.basename(this.configUri.fsPath)} : ${/** @type {Error} */ (e).message}${hint}`;
     }
   }
 
@@ -92,13 +95,19 @@ class TraceIndex {
 
   async findFiles(/** @type {string[]} */ globs) {
     const folder = vscode.workspace.workspaceFolders?.[0];
-    if (!folder || !globs.length) return [];
+    if (!globs.length) return [];
     const out = new Set();
     for (const g of globs) {
-      if (!g) continue;
-      if (path.isAbsolute(g)) { if (fs.existsSync(g)) out.add(path.normalize(g)); continue; }
-      const pattern = g.includes('/') ? g : `**/${g}`;
-      for (const u of await vscode.workspace.findFiles(new vscode.RelativePattern(folder, pattern), '**/node_modules/**')) out.add(path.normalize(u.fsPath));
+      if (!g || !g.trim()) continue;
+      if (isAbsoluteGlob(g)) {
+        // Chemin absolu, éventuellement hors de l'espace de travail (ex. C:\tests\**\*.robot)
+        const { base, pattern } = splitAbsolute(g);
+        if (!pattern) { if (fs.existsSync(base)) out.add(base); continue; }
+        for (const f of await walkGlob(base, pattern)) out.add(path.normalize(f));
+        continue;
+      }
+      if (!folder) continue;
+      for (const u of await vscode.workspace.findFiles(new vscode.RelativePattern(folder, relativeGlob(g)), '**/node_modules/**')) out.add(path.normalize(u.fsPath));
     }
     return [...out].sort();
   }
@@ -107,16 +116,22 @@ class TraceIndex {
     for (const w of this.watchers) w.dispose();
     this.watchers = [];
     const folder = vscode.workspace.workspaceFolders?.[0];
-    if (!folder) return;
-    const add = (/** @type {string} */ g, /** @type {boolean} */ cfg) => {
-      const w = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, g.includes('/') ? g : `**/${g}`));
+    const add = (/** @type {vscode.WorkspaceFolder | vscode.Uri} */ base, /** @type {string} */ g, /** @type {boolean} */ cfg) => {
+      const w = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(base, g));
       const f = () => this.schedule(cfg);
       w.onDidChange(f); w.onDidCreate(f); w.onDidDelete(f);
       this.watchers.push(w);
     };
     const loc = this.configLocation();
-    if (loc) add(path.relative(folder.uri.fsPath, loc.fsPath).split(path.sep).join('/'), true);
-    for (const g of this.sourceGlobs().all) if (g && !path.isAbsolute(g)) add(g, false);
+    if (loc) add(vscode.Uri.file(path.dirname(loc.fsPath)), path.basename(loc.fsPath), true);
+    for (const g of this.sourceGlobs().all) {
+      if (!g || !g.trim()) continue;
+      if (isAbsoluteGlob(g)) {
+        const { base, pattern } = splitAbsolute(g);
+        if (pattern) add(vscode.Uri.file(base), pattern, false);
+        else add(vscode.Uri.file(path.dirname(base)), path.basename(base), false);
+      } else if (folder) add(folder, relativeGlob(g), false);
+    }
   }
 
   /** Relit (au besoin) la configuration et les sources, puis recalcule la couverture. */

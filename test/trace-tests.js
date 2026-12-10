@@ -464,6 +464,63 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.strictEqual(ext.trace.result.levels.length, 3);
   });
 
+  test('traçabilité : motifs absolus et chemins Windows (hors de l\'espace de travail)', async () => {
+    const { splitAbsolute, isAbsoluteGlob, relativeGlob, globMatchesDoc, walkGlob } = require('../src/trace/globs');
+    assert.ok(isAbsoluteGlob('c:\\tests\\**\\*.robot') && isAbsoluteGlob('C:/tests/*.robot') && isAbsoluteGlob('/data/**/*.robot') && isAbsoluteGlob('\\\\srv\\partage\\*.robot'));
+    assert.ok(!isAbsoluteGlob('tests\\**\\*.robot') && !isAbsoluteGlob('*.robot'));
+    assert.deepStrictEqual(splitAbsolute('c:\\tests\\**\\*.robot'), { base: path.normalize('c:/tests'), pattern: '**/*.robot' });
+    assert.deepStrictEqual(splitAbsolute('C:\\*.robot'), { base: path.normalize('C:/'), pattern: '*.robot' });
+    assert.deepStrictEqual(splitAbsolute('/data/out/output.xml'), { base: path.normalize('/data/out/output.xml'), pattern: '' });
+    assert.strictEqual(relativeGlob('tests\\**\\*.robot'), 'tests/**/*.robot');
+    assert.strictEqual(relativeGlob('*.robot'), '**/*.robot');
+    assert.ok(globMatchesDoc('C:\\Specs\\SYS_*.docx', 'SYS_v1.docx', 'c:\\specs\\SYS_v1.docx'));
+    assert.ok(globMatchesDoc('specs\\SYS_*.docx', 'specs/SYS_v1.docx', '/w/specs/SYS_v1.docx'));
+    // Fichiers Robot hors de l'espace de travail, motif avec « \ »
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'specnav-robot-'));
+    fs.mkdirSync(path.join(tmp, 'a', 'b'), { recursive: true });
+    fs.mkdirSync(path.join(tmp, 'node_modules'));
+    const robot = '*** Test Cases ***\r\nTC-901 Hors espace\r\n    [Documentation]    Vérifie SDD-NAV-003\r\n    No Operation\r\n';
+    fs.writeFileSync(path.join(tmp, 'a', 'b', 'hors.robot'), robot);
+    fs.writeFileSync(path.join(tmp, 'racine.robot'), robot.replace('TC-901', 'TC-902'));
+    fs.writeFileSync(path.join(tmp, 'node_modules', 'x.robot'), robot);
+    fs.writeFileSync(path.join(tmp, 'a', 'notes.txt'), '');
+    try {
+      assert.deepStrictEqual((await walkGlob(tmp, '**/*.robot')).map(f => path.relative(tmp, f).split(path.sep).join('/')).sort(), ['a/b/hors.robot', 'racine.robot']);
+      assert.deepStrictEqual((await walkGlob(tmp, '*.robot')).map(f => path.basename(f)), ['racine.robot']);
+      const { ext } = ctx();
+      const trace = ext.trace;
+      const win = tmp.split(path.sep).join('\\') + '\\**\\*.robot';
+      assert.deepStrictEqual((await trace.findFiles([win])).map(f => path.basename(f)).sort(), ['hors.robot', 'racine.robot']);
+      // Chaîne complète : le test hors espace de travail couvre SDD-NAV-003
+      const cfg = trace.config;
+      trace.config = { ...cfg, tests: { ...cfg.tests, robot: [...cfg.tests.robot, win] } };
+      await trace.reload(false);
+      await waitTrace(trace);
+      const sdd3 = [...trace.result.reqs.values()].find(q => q.id === 'SDD-NAV-003');
+      assert.deepStrictEqual(sdd3.tests.map(t => t.id).sort(), ['TC-901', 'TC-902']);
+      trace.config = cfg;
+      await trace.reload(false);
+      await waitTrace(trace);
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  });
+
+  test('traçabilité : configuration JSON avec des « \\ » non doublés', async () => {
+    const { ext, vs } = ctx();
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'specnav-cfg-'));
+    const file = path.join(tmp, 'traceability.json');
+    fs.writeFileSync(file, '{ "levels": [{ "name": "S", "documents": ["SYS_*.docx"] }], "tests": { "robot": ["c:\\tests\\**\\*.robot"] } }');
+    vs.__state.config['specNav.traceability.configFile'] = file;
+    try {
+      await ext.trace.reload(true);
+      assert.ok(/doublez les « \\ »/.test(ext.trace.configError || ''), ext.trace.configError);
+    } finally {
+      delete vs.__state.config['specNav.traceability.configFile'];
+      await ext.trace.reload(true);
+      await waitTrace(ext.trace);
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   test('extension : jeton Squash TM stocké dans le trousseau', async () => {
     const { ext, vs } = ctx();
     vs.__state.inputBox = () => 'secret-123';

@@ -25,6 +25,7 @@
 const { matchesGlob } = require('../core/fileOverrides');
 const { specFamily, compareVersions, sameVersion } = require('../core/model');
 const { parseFilter, matchesFilter, fold } = require('../core/attrFilter');
+const { globMatchesDoc } = require('./globs');
 const { STATUS_LABEL } = require('./matrix');
 const { VERDICT_RANK } = require('./tests');
 
@@ -123,7 +124,7 @@ function buildTraceability(input) {
   /** @type {Map<string, number>} */ const docLevel = new Map();
   const levels = input.levels.map((lv, i) => {
     const patterns = (lv.documents || []).map(d => typeof d === 'string' ? { files: d, alias: [] } : { files: d.files, alias: d.alias ? [].concat(/** @type {any} */ (d.alias)) : [] });
-    const matching = (/** @type {Spec} */ s) => patterns.filter(g => matchesGlob(g.files, s.name) || matchesGlob(g.files, s.path));
+    const matching = (/** @type {Spec} */ s) => patterns.filter(g => globMatchesDoc(g.files, s.name, s.path));
     let docs = specs.filter(s => matching(s).length);
     if (!lv.allVersions) {
       /** @type {Map<string, Spec>} */ const latest = new Map();
@@ -165,7 +166,7 @@ function buildTraceability(input) {
     out.entries = mi.matrix.entries;
     const allDocs = levels.flatMap(l => l.docs);
     const globs = (/** @type {any} */ g) => (Array.isArray(g) ? g : g ? [g] : []);
-    if (globs(mi.parent).length) out.parentDocs = allDocs.filter(d => globs(mi.parent).some(g => matchesGlob(g, d.name) || matchesGlob(g, d.path)));
+    if (globs(mi.parent).length) out.parentDocs = allDocs.filter(d => globs(mi.parent).some(g => globMatchesDoc(g, d.name, d.path)));
     else {
       // Déduit : document(s) contenant le plus d'identifiants parents
       const score = new Map();
@@ -174,7 +175,7 @@ function buildTraceability(input) {
       out.parentDocs = [...score].filter(([, n]) => n === best && n > 0).map(([d]) => d);
     }
     out.childConfigured = globs(mi.child).length > 0;
-    if (out.childConfigured) out.childDocs = allDocs.filter(d => globs(mi.child).some(g => matchesGlob(g, d.name) || matchesGlob(g, d.path)));
+    if (out.childConfigured) out.childDocs = allDocs.filter(d => globs(mi.child).some(g => globMatchesDoc(g, d.name, d.path)));
     else {
       const ids = new Set(out.entries.flatMap(e => e.childIds.map(c => c.id)));
       out.childDocs = allDocs.filter(d => [...ids].some(id => d.byId.has(id)));

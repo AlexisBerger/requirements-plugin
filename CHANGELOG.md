@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.2
+- Traçabilité : chemins **absolus** et **hors de l'espace de travail** dans la configuration (`C:\\tests\\**\\*.robot`, `C:/tests/**/*.robot`, `/data/tests/**/*.robot`) pour les fichiers Robot, les résultats, les matrices et les rapports ; avant, seul un chemin absolu vers un fichier précis était accepté. Les fichiers correspondants sont surveillés.
+- Les `\` des chemins Windows sont acceptés aussi dans les motifs relatifs et ceux des documents.
+- Configuration JSON invalide à cause de `\` non doublés : message expliquant comment écrire le chemin.
+
 ## 1.10.1
 - Traçabilité : `output.xml` Robot Framework lu en flux, sans être chargé en mémoire (fichiers de plusieurs centaines de Mo).
 - Ouverture d'un fichier de plus de 50 Mo : confiée directement à l'éditeur (VS Code ne transmet pas ces fichiers aux extensions — erreur « files above 50MB cannot be synchronized with extensions »).
