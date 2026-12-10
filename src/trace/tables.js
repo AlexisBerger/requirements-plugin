@@ -11,6 +11,7 @@
  */
 
 const fs = require('fs');
+const { readXls } = require('./xls');
 const path = require('path');
 const { readZip } = require('../extract/zip');
 const { decodeXml } = require('../extract/docx');
@@ -197,13 +198,19 @@ function decodeText(buf) {
 
 async function readTable(file, opts = {}) {
   const ext = path.extname(file).toLowerCase();
-  if (ext === '.xlsx' || ext === '.xlsm') return readXlsx(await fs.promises.readFile(file));
+  if (ext === '.xlsx' || ext === '.xlsm' || ext === '.xls') {
+    // D'après le contenu : certains outils (dont Squash TM) nomment .xls un classeur .xlsx, et inversement
+    const buf = await fs.promises.readFile(file);
+    if (buf[0] === 0x50 && buf[1] === 0x4b) return readXlsx(buf);
+    if (buf.readUInt32LE(0) === 0xe011cfd0) return readXls(buf);
+    if (ext === '.xls' && /^\s*</.test(buf.subarray(0, 200).toString('latin1'))) throw new Error('fichier .xls au format HTML / XML : enregistrez-le au format .xlsx.');
+    throw new Error('classeur Excel illisible (ni .xlsx ni .xls).');
+  }
   if (ext === '.csv' || ext === '.tsv' || ext === '.txt') return readCsv(decodeText(await fs.promises.readFile(file)));
   if (ext === '.pdf') {
     if (!opts.pdfLines || !opts.isHeader || !opts.isRowStart) throw new Error('Lecture d\'un tableau PDF : paramètres manquants.');
     return pdfTable(await opts.pdfLines(file), opts.isHeader, opts.isRowStart);
   }
-  if (ext === '.xls') throw new Error('Format Excel 97-2003 (.xls) : enregistrez le fichier au format .xlsx.');
   throw new Error(`Format de tableau non pris en charge : ${ext}`);
 }
 

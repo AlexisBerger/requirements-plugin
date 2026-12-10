@@ -87,7 +87,7 @@
     },
     "matrices": {
       "type": "array",
-      "description": "Matrices de compliance (Excel .xlsx, CSV ou PDF).",
+      "description": "Matrices de compliance (Excel .xlsx / .xls, CSV ou PDF).",
       "items": {
         "type": "object",
         "required": [
@@ -212,7 +212,7 @@
         },
         "tables": {
           "type": "array",
-          "description": "Tableaux de tests (export Excel / CSV de Squash TM ou autre) : identifiant, exigences vérifiées, statut d'exécution.",
+          "description": "Tableaux de tests : export des cas de test Squash TM (classeur .xls / .xlsx avec les onglets TEST_CASES et LINK_REQ_TC, reconnu automatiquement), ou tout tableau (Excel / CSV) avec identifiant, exigences vérifiées et statut d'exécution.",
           "items": {
             "type": "object",
             "required": [
@@ -247,6 +247,20 @@
                     "type": "string"
                   }
                 }
+              },
+              "requirements": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ],
+                "description": "Export(s) des exigences Squash TM (onglet REQUIREMENT) : référence (REQ_VERSION_REFERENCE) des exigences dont le nom ne contient pas l'identifiant."
               }
             }
           }

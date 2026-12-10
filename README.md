@@ -207,7 +207,7 @@ Commande **Traçabilité : Créer la configuration** : génère le fichier à pa
   "tests": {
     "robot": ["tests/**/*.robot"], "robotResults": ["resultats/**/output.xml"],
     "reports": [{ "files": "rapports/**/*.pdf" }],
-    "tables": [{ "files": "squash/*.xlsx", "source": "Squash TM (export)" }],
+    "tables": [{ "files": "squash/test-case-export-*.xls", "requirements": "squash/requirement-export-*.xls" }],
     "campaigns": [{ "files": "squash/EXPORT_CPG_*.csv" }],
     "squash": { "url": "https://squash.exemple.fr/squash", "projectName": "Navigation" }
   }
@@ -223,9 +223,10 @@ Commande **Traçabilité : Créer la configuration** : génère le fichier à pa
 
   La matrice l'emporte sur l'attribut ; un désaccord entre les deux est signalé.
 - **Trace directe** : une exigence de bas niveau peut citer directement une exigence de haut niveau en sautant des niveaux. Le lien est affiché (exigences parents / enfants) et compte comme « Liée » ; il est aussi listé dans les incohérences, à titre d'information. Sans aucune information, une exigence est couverte dès qu'un document enfant la couvre. Avec plusieurs documents applicables, son statut est le plus défavorable d'entre eux.
-- **Matrices de compliance** (`.xlsx`, `.csv`, `.pdf`) : colonnes **identifiant de l'exigence parent** et **statut de couverture** `C`, `PC`, `NC`, `N/A`, `TR` (ou Conforme, Partiellement conforme, Non conforme, Sans objet, Transféré…), détectées d'après les en-têtes et le contenu, ou imposées (`columns`). Le document couvrant est donné par une colonne **exigences enfants** si elle existe, sinon par `child`. Une colonne **version** (ou `SYS-001/2` dans la colonne parent) permet de détecter une couverture d'une version obsolète. **Toutes les autres colonnes** sont affichées et filtrables.
+- **Matrices de compliance** (`.xlsx`, `.xls`, `.csv`, `.pdf`) : colonnes **identifiant de l'exigence parent** et **statut de couverture** `C`, `PC`, `NC`, `N/A`, `TR` (ou Conforme, Partiellement conforme, Non conforme, Sans objet, Transféré…), détectées d'après les en-têtes et le contenu, ou imposées (`columns`). Le document couvrant est donné par une colonne **exigences enfants** si elle existe, sinon par `child`. Une colonne **version** (ou `SYS-001/2` dans la colonne parent) permet de détecter une couverture d'une version obsolète. **Toutes les autres colonnes** sont affichées et filtrables.
 - **Tests** :
   - **Robot Framework** : exigences citées dans `[Documentation]` et `[Tags]` des cas de test (et `Force Tags` / `Test Tags`), verdicts lus dans `output.xml` (lu en flux : taille illimitée) ;
+  - **export des cas de test Squash TM** (`tables`, *Exporter* dans l'espace Cas de test, `.xls` ou `.xlsx`) : exigences vérifiées lues dans l'onglet `LINK_REQ_TC`. Une exigence est reconnue par l'identifiant présent dans son nom (`/Projet/SRS/SRS-NAV-001 Routage`) ; sinon, indiquez l'export des exigences Squash (`requirements`, onglet `REQUIREMENT`) pour utiliser leur **référence**. Les exigences non reconnues sont signalées ;
   - **Squash TM** : API REST (commande **Traçabilité : Définir le jeton Squash TM**, jeton stocké dans le trousseau de VS Code ; ou `username` + mot de passe) ou **export Excel** (`tables`) ;
   - **exports d'exécution de campagne Squash TM** (`campaigns`, CSV *Exporter la campagne* simple / standard / complet, ou export personnalisé) : verdict de la **dernière exécution** de chaque cas de test (date d'exécution, toutes itérations et tous fichiers confondus ; un cas replanifié mais pas réexécuté garde son résultat précédent), rattaché aux tests par référence `TC_REF`, sinon par nom. Statuts Squash en anglais ou en français, fichiers UTF-8 ou Windows-1252 ;
   - **rapports PDF** : identifiant du test et verdict sur une même ligne (PASS/FAIL, OK/KO, Réussi/Échec, Bloqué, Non exécuté ; regex réglables `testPattern` / `verdictPattern`).
@@ -243,7 +244,7 @@ Les fichiers sont surveillés : la couverture est recalculée à chaque modifica
 - La numérotation automatique Word (listes, titres) n'est pas extraite ; les en-têtes / pieds de page Word sont ignorés.
 - `.doc`, `.odt`, `.rtf` nécessitent LibreOffice (`extraction.libreOfficePath`).
 - Une exigence entièrement contenue dans une seule ligne de tableau multi-colonnes n'est pas découpée.
-- Matrices : le format `.xls` (Excel 97-2003) n'est pas lu, enregistrer en `.xlsx`. Les matrices PDF doivent avoir une ligne d'en-tête de colonnes.
+- Matrices : les matrices PDF doivent avoir une ligne d'en-tête de colonnes.
 
 ## Développement
 
@@ -251,13 +252,13 @@ Les fichiers sont surveillés : la couverture est recalculée à chaque modifica
 src/core/       parseur, modèle de traçabilité, diff — sans dépendance à VS Code
 src/extract/    lecture .docx (ZIP + XML), PDF (PDF.js / pdftotext), LibreOffice
 src/            extension : index, arbre, fournisseurs de langage, commandes
-src/trace/      mode traçabilité : tableaux (xlsx/csv/pdf), matrices, tests (Robot, rapports, Squash), moteur, vues
+src/trace/      mode traçabilité : tableaux (xlsx/xls/csv/pdf), matrices, tests (Robot, rapports, Squash), moteur, vues
 src/ui/         panneaux webview (graphe, diff) ; media/ : leur code et styles
 vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 68 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
+- `npm test` : 70 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

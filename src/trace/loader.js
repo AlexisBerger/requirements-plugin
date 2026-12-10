@@ -14,7 +14,7 @@
  *     name?: string, testIdPattern?: string,
  *     robot?: string[], robotResults?: string[],
  *     reports?: { files: string, testPattern?: string, verdictPattern?: string }[],
- *     tables?: { files: string, sheet?: string, columns?: Record<string, string>, source?: string }[],
+ *     tables?: { files: string, sheet?: string, columns?: Record<string, string>, source?: string, requirements?: string | string[] }[],
  *     campaigns?: { files: string, sheet?: string, columns?: Record<string, string>, source?: string }[],
  *     squash?: { url: string, projectId?: number, projectName?: string, iterations?: number[], username?: string, enabled?: boolean }
  *   },
@@ -115,8 +115,19 @@ async function loadSources(cfg, env) {
   for (const tb of t.tables || []) {
     for (const file of await env.findFiles([tb.files])) {
       try {
-        const rows = await cache.get(file, 'tests-table:' + JSON.stringify([tb.sheet, tb.columns, tb.source]), async () =>
-          T.parseTestTable(await readTable(file), { columns: tb.columns, sheet: tb.sheet, file, source: tb.source || 'Tableau de tests' }, env.idRe, testIdRe));
+        const reqFiles = tb.requirements ? await env.findFiles([].concat(/** @type {any} */ (tb.requirements))) : [];
+        const reqRefs = new Map();
+        for (const rf of reqFiles) for (const [k, v] of await cache.get(rf, 'squash-req-refs', async () => [...T.squashRequirementRefs(await readTable(rf))])) reqRefs.set(k, v);
+        const parsed = await cache.get(file, 'tests-table:' + JSON.stringify([tb.sheet, tb.columns, tb.source, reqFiles, reqRefs.size]), async () => {
+          const sheets = await readTable(file);
+          const cfgT = { columns: tb.columns, sheet: tb.sheet, file, source: tb.source || 'Tableau de tests' };
+          if (!tb.sheet && sheets.some(s => s.name.trim().toUpperCase() === 'LINK_REQ_TC')) {
+            return T.parseSquashTestCaseExport(sheets, { file, source: tb.source || 'Squash TM (export)' }, env.idRe, testIdRe, reqRefs);
+          }
+          return { tests: T.parseTestTable(sheets, cfgT, env.idRe, testIdRe), unresolved: [] };
+        });
+        const rows = parsed.tests;
+        if (parsed.unresolved.length) errors.push(`${rel(file)} : ${parsed.unresolved.length} exigence(s) Squash sans identifiant reconnu dans leur nom (ex. ${parsed.unresolved.slice(0, 3).join(', ')}) — ajoutez la référence dans le nom, ou indiquez un export des exigences Squash dans « requirements ».`);
         tests.push(...rows.map((/** @type {any} */ x) => ({ ...x, reqs: [...x.reqs], results: [...x.results] })));
       } catch (e) { errors.push(`${rel(file)} : ${/** @type {Error} */ (e).message}`); }
     }

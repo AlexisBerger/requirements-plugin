@@ -226,7 +226,9 @@ const TEST_HEADERS = {
  * @param {RegExp} idRe @param {RegExp} testIdRe
  * @returns {TestCase[]}
  */
-function parseTestTable(sheets, cfg, idRe, testIdRe) {
+function parseTestTable(sheets, cfg, idRe, testIdRe, reqRefs) {
+  // Export « Exporter les cas de test » de Squash TM : onglets TEST_CASES et LINK_REQ_TC
+  if (!cfg.sheet && findSheet(sheets, 'TEST_CASES') && findSheet(sheets, 'LINK_REQ_TC')) return parseSquashTestCaseExport(sheets, cfg, idRe, testIdRe, reqRefs).tests;
   const names = cfg.columns || {};
   const cand = cfg.sheet ? sheets.filter(s => fold(s.name) === fold(cfg.sheet || '')) : sheets;
   for (const sh of cand) {
@@ -257,6 +259,107 @@ function parseTestTable(sheets, cfg, idRe, testIdRe) {
     }
   }
   return [];
+}
+
+// ---------------------------------------------------------------------------
+// Export des cas de test Squash TM (classeur d'import / export)
+// ---------------------------------------------------------------------------
+
+/** Onglet par nom (casse ignorée). @param {{ name: string, rows: string[][] }[]} sheets @param {string} name */
+function findSheet(sheets, name) { return sheets.find(s => s.name.trim().toUpperCase() === name); }
+
+/** Lignes d'un onglet en objets { EN-TÊTE: valeur } (en-tête sur la première ligne non vide). */
+function sheetRecords(/** @type {{ name: string, rows: string[][] }} */ sh) {
+  const h = sh.rows.findIndex(r => r.some(c => String(c || '').trim()));
+  if (h < 0) return [];
+  const hdr = sh.rows[h].map(c => String(c || '').trim().toUpperCase());
+  return sh.rows.slice(h + 1).map((r, k) => {
+    /** @type {Record<string, string>} */ const o = { __line: String(h + k + 2) };
+    hdr.forEach((c, i) => { if (c) o[c] = String(r[i] ?? '').trim(); });
+    return o;
+  }).filter(o => Object.entries(o).some(([k, v]) => k !== '__line' && v));
+}
+
+/** Segments d'un chemin Squash (« / » échappé par « \ » dans un nom). @param {string} p */
+const squashPathParts = p => (String(p).match(/(?:\\.|[^/])+/g) || []).map(x => x.replace(/\\(.)/g, '$1').trim()).filter(Boolean);
+
+/**
+ * Références des exigences Squash d'après un export d'exigences (onglet REQUIREMENT : REQ_PATH, REQ_VERSION_NUM,
+ * REQ_VERSION_REFERENCE, REQ_VERSION_NAME) : chemin (et chemin|version) → référence.
+ * @param {{ name: string, rows: string[][] }[]} sheets
+ * @returns {Map<string, string>}
+ */
+function squashRequirementRefs(sheets) {
+  /** @type {Map<string, string>} */ const map = new Map();
+  const sh = findSheet(sheets, 'REQUIREMENT') || findSheet(sheets, 'REQUIREMENTS');
+  if (!sh) return map;
+  for (const r of sheetRecords(sh)) {
+    const ref = r.REQ_VERSION_REFERENCE || r.REQ_REFERENCE || '';
+    const p = r.REQ_PATH || '';
+    if (!ref || !p) continue;
+    const parts = squashPathParts(p);
+    const keys = [parts.join('/')];
+    // Le chemin finit par le nom de la version courante ; le nom de la version peut en différer
+    if (r.REQ_VERSION_NAME) keys.push([...parts.slice(0, -1), r.REQ_VERSION_NAME].join('/'));
+    for (const k of keys) {
+      map.set(k.toLowerCase(), ref);
+      if (r.REQ_VERSION_NUM) map.set(`${k.toLowerCase()}|${r.REQ_VERSION_NUM}`, ref);
+    }
+  }
+  return map;
+}
+
+/**
+ * Export des cas de test de Squash TM (Exporter → classeur .xls/.xlsx) : onglet TEST_CASES (TC_PATH, TC_REFERENCE,
+ * TC_NAME, TC_ID) et onglet LINK_REQ_TC (REQ_PATH, REQ_VERSION_NUM, TC_PATH) qui relie chaque cas de test à ses exigences.
+ * Une exigence est identifiée par l'identifiant présent dans son nom (dernier élément de REQ_PATH), sinon par sa
+ * référence lue dans un export d'exigences Squash (`requirements` dans la configuration).
+ * @param {{ name: string, rows: string[][] }[]} sheets
+ * @param {{ file: string, source?: string }} cfg
+ * @param {RegExp} idRe @param {RegExp} testIdRe
+ * @param {Map<string, string>} [reqRefs] chemin d'exigence → référence
+ * @returns {{ tests: TestCase[], unresolved: string[] }}
+ */
+function parseSquashTestCaseExport(sheets, cfg, idRe, testIdRe, reqRefs = new Map()) {
+  const source = cfg.source || 'Squash TM (export)';
+  const tcs = sheetRecords(/** @type {any} */ (findSheet(sheets, 'TEST_CASES')));
+  const links = sheetRecords(/** @type {any} */ (findSheet(sheets, 'LINK_REQ_TC')));
+  // Un export de cas de test peut aussi contenir l'onglet des exigences (classeur fusionné)
+  const refs = new Map([...squashRequirementRefs(sheets), ...reqRefs]);
+  /** @type {Map<string, TestCase>} */ const byPath = new Map();
+  for (const r of tcs) {
+    const p = squashPathParts(r.TC_PATH || '').join('/');
+    if (!p) continue;
+    const name = r.TC_NAME || squashPathParts(r.TC_PATH).pop() || '';
+    const id = r.TC_REFERENCE || r.TC_REF || testIdOf(name, testIdRe);
+    byPath.set(p.toLowerCase(), { key: `${source}:${cfg.file}#${r.TC_ID || p}`, id, name, source, file: cfg.file, line: Number(r.__line) - 1, reqs: [], results: [] });
+  }
+  /** @type {string[]} */ const unresolved = [];
+  for (const l of links) {
+    const tp = squashPathParts(l.TC_PATH || '').join('/').toLowerCase();
+    let tc = byPath.get(tp);
+    if (!tc && tp) {
+      // Cas de test absent de l'onglet TEST_CASES (export partiel) : créé d'après son chemin
+      const name = tp.split('/').pop() || tp;
+      const orig = squashPathParts(l.TC_PATH).pop() || name;
+      tc = { key: `${source}:${cfg.file}#${tp}`, id: testIdOf(orig, testIdRe), name: orig, source, file: cfg.file, line: Number(l.__line) - 1, reqs: [], results: [] };
+      byPath.set(tp, tc);
+    }
+    if (!tc) continue;
+    const parts = squashPathParts(l.REQ_PATH || '');
+    const rp = parts.join('/').toLowerCase();
+    const num = l.REQ_VERSION_NUM || '';
+    let ids = extractIds(parts[parts.length - 1] || '', idRe);
+    const mapped = refs.get(`${rp}|${num}`) || refs.get(rp);
+    if (mapped) ids = extractIds(mapped, idRe).length ? extractIds(mapped, idRe) : [{ id: mapped }];
+    if (!ids.length) { unresolved.push(l.REQ_PATH); continue; }
+    for (const q of ids) {
+      // Numéro de version Squash : propre à Squash, pas comparé à la version du document
+      const req = { id: q.id, version: q.version || num || undefined, squashVersion: !q.version };
+      if (!tc.reqs.some(x => x.id === req.id)) tc.reqs.push(/** @type {any} */ (req));
+    }
+  }
+  return { tests: [...byPath.values()], unresolved: [...new Set(unresolved)] };
 }
 
 // ---------------------------------------------------------------------------
@@ -448,6 +551,7 @@ function parseCampaignExport(sheets, cfg, testIdRe) {
 }
 
 module.exports = {
+  parseSquashTestCaseExport, squashRequirementRefs, squashPathParts,
   parseCampaignExport, squashVerdict, isoDate,
   parseRobotOutputFile, RobotOutputParser,
   parseRobot, parseRobotOutput, parseReport, parseTestTable, fetchSquash,

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.16.0
+- Traçabilité : **export des cas de test Squash TM** (classeur d'export, onglets `TEST_CASES` et `LINK_REQ_TC`) reconnu automatiquement : les exigences vérifiées par chaque cas de test sont lues dans `LINK_REQ_TC` (avant : aucune exigence détectée). Identifiant lu dans le nom de l'exigence, sinon dans sa référence via l'export des exigences Squash (`requirements`, onglet `REQUIREMENT`) ; exigences non reconnues signalées.
+- Lecture des classeurs **Excel 97-2003 (`.xls`)**, format d'export par défaut de Squash TM, pour les tests et les matrices ; le format est déterminé par le contenu (un `.xlsx` nommé `.xls` est accepté).
+- Création de la configuration : détection des exports `test-case-export-*` et `requirement-export-*`.
+
 ## 1.15.0
 - Traçabilité : **exports CSV d'exécution de campagne Squash TM** comme rapports de test (`tests.campaigns`) — exports simple, standard, complet (une ligne par pas, regroupée) ou personnalisé. Verdict de la dernière exécution de chaque cas de test (date, toutes itérations et tous fichiers confondus), rattaché par `TC_REF`, sinon par nom ; statuts anglais (`SUCCESS`, `FAILURE`, `BLOCKED`, `READY`, `UNTESTABLE`…) ou français.
 - Tableaux CSV : encodage détecté (UTF-8, UTF-16, sinon Windows-1252).

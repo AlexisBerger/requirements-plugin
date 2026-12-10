@@ -133,6 +133,54 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     } finally { fs.rmSync(big, { force: true }); }
   });
 
+  test('traçabilité : export des cas de test Squash TM (onglets TEST_CASES et LINK_REQ_TC)', async () => {
+    const { parseSquashTestCaseExport, squashRequirementRefs, squashPathParts } = require('../src/trace/tests');
+    const F = path.join(__dirname, 'fixtures', 'squash');
+    const tcFile = path.join(F, 'test-case-export-20261210_101500.xlsx'), reqFile = path.join(F, 'requirement-export-20261210_101500.xlsx');
+    assert.deepStrictEqual(squashPathParts('/Navigation/Recette/Chiffrement \\/ stockage'), ['Navigation', 'Recette', 'Chiffrement / stockage']);
+    // Sans export des exigences : identifiants lus dans le nom des exigences
+    const a = parseSquashTestCaseExport(await readTable(tcFile), { file: tcFile }, idRe, testIdRe);
+    const show = r => r.tests.map(t => `${t.id}:${t.reqs.map(q => q.id + '/' + q.version).join(',')}`);
+    assert.deepStrictEqual(show(a), ['TC-101:SRS-NAV-001/2,SDD-NAV-001/1', 'TC-102:', 'TC-103:', 'TC-104:']);
+    assert.deepStrictEqual(a.unresolved.sort(), ['/Navigation/SDD/Exigence inconnue', '/Navigation/SDD/Guidage vocal', '/Navigation/SDD/Stockage chiffré']);
+    assert.ok(a.tests[0].reqs.every(q => q.squashVersion), 'numéro de version Squash non comparé à la version du document');
+    assert.ok(!a.tests[0].reqs.some(q => q.id === 'SYS-999'), 'les pas de test ne sont pas des exigences');
+    // Avec l'export des exigences : références REQ_VERSION_REFERENCE
+    const refs = squashRequirementRefs(await readTable(reqFile));
+    const b = parseSquashTestCaseExport(await readTable(tcFile), { file: tcFile }, idRe, testIdRe, refs);
+    assert.deepStrictEqual(show(b), ['TC-101:SRS-NAV-001/2,SDD-NAV-001/1', 'TC-102:SDD-NAV-002/1', 'TC-103:SDD-NAV-004/3', 'TC-104:']);
+    assert.deepStrictEqual(b.unresolved, ['/Navigation/SDD/Exigence inconnue']);
+    // Chargement par la configuration (« tables » + « requirements »)
+    const cfg = { levels: [], tests: { tables: [{ files: 'squash/test-case-*.xls', requirements: 'squash/requirement-*.xls' }] } };
+    const root = path.join(__dirname, 'fixtures');
+    const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
+    const src = await loadSources(/** @type {any} */ (cfg), { root, idRe, findFiles: async g => walk(F).filter(f => g.some(x => matchesGlob(x, path.relative(root, f).split(path.sep).join('/')))), pdfLines: async () => [], pdfText: async () => '' });
+    assert.deepStrictEqual(src.tests.map(t => `${t.id}:${t.reqs.map(q => q.id).join(',')}:${t.source}`), ['TC-101:SRS-NAV-001,SDD-NAV-001:Squash TM (export)', 'TC-102:SDD-NAV-002:Squash TM (export)', 'TC-103:SDD-NAV-004:Squash TM (export)', 'TC-104::Squash TM (export)']);
+    assert.strictEqual(src.errors.length, 1);
+    assert.ok(/1 exigence\(s\) Squash sans identifiant.*Exigence inconnue/.test(src.errors[0]), src.errors[0]);
+  });
+
+  test('tableaux : classeurs Excel 97-2003 (.xls)', async () => {
+    const { readXls } = require('../src/trace/xls');
+    // Comparaison avec xlrd : chaînes partagées coupées entre enregistrements CONTINUE, Unicode, nombres, formules
+    const got = readXls(fs.readFileSync(path.join(__dirname, 'fixtures', 'xls', 'stress.xls')));
+    const exp = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'xls', 'stress_expected.json'), 'utf8'));
+    const trim = r => { r = r.slice(); while (r.length && r[r.length - 1] === '') r.pop(); return r; };
+    assert.deepStrictEqual(got.map(s => s.name), exp.map(s => s.name));
+    exp.forEach((sh, k) => assert.deepStrictEqual(got[k].rows.map(trim), sh.rows, sh.name));
+    assert.ok(got[0].rows.some(r => /漢字/.test(r[1] || '')) && got[1].rows[1][1] === 'x-suffixe é');
+    // Export Squash .xls = même contenu que .xlsx ; le contenu décide du format, pas l'extension
+    const F = path.join(__dirname, 'fixtures', 'squash');
+    const a = await readTable(path.join(F, 'test-case-export-20261210_101500.xls'));
+    const b = await readTable(path.join(F, 'test-case-export-20261210_101500.xlsx'));
+    const norm = sheets => sheets.map(s => ({ name: s.name, rows: s.rows.map(trim).filter(r => r.length) }));
+    assert.deepStrictEqual(norm(a), norm(b));
+    const tmp = path.join(os.tmpdir(), `specnav-${process.pid}.xls`);
+    fs.copyFileSync(path.join(F, 'test-case-export-20261210_101500.xlsx'), tmp);
+    try { assert.deepStrictEqual(norm(await readTable(tmp)), norm(b), 'classeur .xlsx nommé .xls'); } finally { fs.rmSync(tmp, { force: true }); }
+    assert.throws(() => readXls(Buffer.from('pas un classeur')), /OLE2/);
+  });
+
   test('traçabilité : export CSV d\'exécution de campagne Squash TM', async () => {
     const { parseCampaignExport, squashVerdict, isoDate } = require('../src/trace/tests');
     const { decodeText } = require('../src/trace/tables');
