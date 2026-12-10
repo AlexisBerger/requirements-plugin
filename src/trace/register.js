@@ -10,6 +10,9 @@ const { TraceDashboard } = require('./dashboardPanel');
 const { specFamily } = require('../core/model');
 const { parseFilter } = require('../core/attrFilter');
 
+/** Taille au-delà de laquelle VS Code ne transmet plus un fichier aux extensions (50 Mo). */
+const LARGE_FILE = 50 * 1024 * 1024;
+
 /**
  * Mode traçabilité : conteneur « Traçabilité » de la barre d'activité (couverture, incohérences),
  * tableau de couverture et commandes.
@@ -67,7 +70,16 @@ function registerTraceability(context, index, log) {
     if (!file) return;
     const uri = vscode.Uri.file(file);
     if (/\.(robot|resource|xml|csv|txt|json|md)$/i.test(file)) {
-      const ed = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), { preview: true });
+      // VS Code refuse de transmettre aux extensions un fichier de plus de 50 Mo (output.xml volumineux) :
+      // il est alors ouvert directement par l'éditeur, sans positionnement sur la ligne.
+      const size = await fs.promises.stat(file).then(st => st.size, () => 0);
+      if (size > LARGE_FILE) return vscode.commands.executeCommand('vscode.open', uri, { preview: true });
+      let doc;
+      try { doc = await vscode.workspace.openTextDocument(uri); } catch (e) {
+        log.appendLine(`[openSource] ${file} : ${/** @type {Error} */ (e).message}`);
+        return vscode.commands.executeCommand('vscode.open', uri, { preview: true });
+      }
+      const ed = await vscode.window.showTextDocument(doc, { preview: true });
       if (row) {
         const line = Math.max(0, Math.min(ed.document.lineCount - 1, row - 1));
         ed.selection = new vscode.Selection(line, 0, line, 0);

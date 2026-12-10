@@ -91,6 +91,48 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.deepStrictEqual(out.map(o => `${o.name.split(' ')[0]}=${o.verdict}`), ['TC-001=PASS', 'TC-002=FAIL']);
   });
 
+  test('traçabilité : output.xml lu en flux (morceaux arbitraires, fichier de plus de 50 Mo)', async () => {
+    const { RobotOutputParser, parseRobotOutputFile } = require('../src/trace/tests');
+    const xml = fs.readFileSync(path.join(TR, 'resultats', 'output.xml'), 'utf8');
+    const ref = parseRobotOutput(xml).map(r => `${r.longname}=${r.verdict}`);
+    for (const size of [1, 7, 64]) {
+      const p = new RobotOutputParser();
+      for (let i = 0; i < xml.length; i += size) p.push(xml.slice(i, i + size));
+      assert.deepStrictEqual(p.end().map(r => `${r.longname}=${r.verdict}`), ref, `morceaux de ${size}`);
+    }
+    // Gros fichier : beaucoup de mots-clés et de messages, source et ligne des tests (Robot ≥ 4)
+    const big = path.join(os.tmpdir(), `specnav-output-${process.pid}.xml`);
+    const filler = `<kw name="Log"><msg time="2026-01-01T00:00:00" level="INFO">${'x'.repeat(2000)} &lt;test name="faux"&gt;</msg><status status="FAIL"/></kw>\n`;
+    const out = fs.createWriteStream(big);
+    const w = t => new Promise(r => out.write(t) ? r() : out.once('drain', r));
+    await w('<?xml version="1.0" encoding="UTF-8"?>\n<robot generator="Robot 7.0">\n<suite id="s1" name="Gros" source="/x/gros.robot">\n');
+    const N = 300;
+    for (let i = 1; i <= N; i++) {
+      await w(`<test id="s1-t${i}" name="TC-${String(i).padStart(3, '0')} Cas ${i}" line="${10 * i}">\n`);
+      for (let k = 0; k < 90; k++) await w(filler);
+      await w(`<status status="${i % 3 ? 'PASS' : 'FAIL'}" start="2026-01-01T00:00:00" elapsed="1"/>\n</test>\n`);
+    }
+    await w('<status status="FAIL"/>\n</suite>\n<statistics><total><stat pass="1" fail="1">All Tests</stat></total></statistics>\n</robot>\n');
+    await new Promise(r => out.end(r));
+    try {
+      assert.ok(fs.statSync(big).size > 50 * 1024 * 1024, 'fichier de test > 50 Mo');
+      const res = await parseRobotOutputFile(big);
+      assert.strictEqual(res.length, N);
+      assert.deepStrictEqual([res[0].name, res[0].verdict, res[0].line, res[0].source], ['TC-001 Cas 1', 'PASS', 10, '/x/gros.robot']);
+      assert.strictEqual(res[2].verdict, 'FAIL');
+      assert.strictEqual(res.filter(r => r.verdict === 'FAIL').length, N / 3);
+      // Ouverture : au-delà de 50 Mo, le fichier est confié à l'éditeur (pas à openTextDocument)
+      const { vs } = ctx();
+      const opened = [];
+      vs.__state.commands.set('vscode.open', u => { opened.push(u.fsPath); });
+      const before = vs.__state.editors.length;
+      await vs.__state.commands.get('specNav.trace.openSource')(big, 12);
+      assert.deepStrictEqual(opened, [big]);
+      assert.strictEqual(vs.__state.editors.length, before);
+      vs.__state.commands.delete('vscode.open');
+    } finally { fs.rmSync(big, { force: true }); }
+  });
+
   test('traçabilité : rapport de test PDF (identifiant + verdict)', () => {
     const tp = /\b(?<id>[A-Za-z][A-Za-z0-9]*(?:[-_.][A-Za-z0-9]+)*[-_.]\d+)\b/, vp = new RegExp(DEFAULT_VERDICT, 'i');
     const r = parseReport('Rapport\nTC-001  Calcul de route  OK\nTC-002 Guidage .... KO\nTC-003 : Réussi\nTC-004 Écran : Échec\nTC-005 Bloqué\nTC-777 sans verdict (Okapi)\nRésumé : 3 tests', { testPattern: tp, verdictPattern: vp, file: 'r.pdf' });

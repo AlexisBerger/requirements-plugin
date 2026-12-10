@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.10.1
+- Traçabilité : `output.xml` Robot Framework lu en flux, sans être chargé en mémoire (fichiers de plusieurs centaines de Mo).
+- Ouverture d'un fichier de plus de 50 Mo : confiée directement à l'éditeur (VS Code ne transmet pas ces fichiers aux extensions — erreur « files above 50MB cannot be synchronized with extensions »).
+- Un test présent seulement dans `output.xml` ouvre sa source `.robot` (chemin et ligne enregistrés par Robot) au lieu du fichier de résultats ; rapprochement des résultats et des tests insensible à la casse et aux espaces, comme Robot.
+
 ## 1.10.0
 - Traçabilité : **applicabilité entre chaque document parent et chaque document enfant**.
   - Matrice de compliance : `N/A` → non applicable aux documents enfants de la matrice ; colonne « exigence enfant » ne citant que certains documents → non applicable aux autres. N/A n'est plus signalé comme une incohérence.

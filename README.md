@@ -221,7 +221,7 @@ Commande **Traçabilité : Créer la configuration** : génère le fichier à pa
   La matrice l'emporte sur l'attribut ; un désaccord entre les deux est signalé. Sans aucune information, une exigence est couverte dès qu'un document enfant la couvre. Avec plusieurs documents applicables, son statut est le plus défavorable d'entre eux.
 - **Matrices de compliance** (`.xlsx`, `.csv`, `.pdf`) : colonnes **identifiant de l'exigence parent** et **statut de couverture** `C`, `PC`, `NC`, `N/A`, `TR` (ou Conforme, Partiellement conforme, Non conforme, Sans objet, Transféré…), détectées d'après les en-têtes et le contenu, ou imposées (`columns`). Le document couvrant est donné par une colonne **exigences enfants** si elle existe, sinon par `child`. Une colonne **version** (ou `SYS-001/2` dans la colonne parent) permet de détecter une couverture d'une version obsolète. **Toutes les autres colonnes** sont affichées et filtrables.
 - **Tests** :
-  - **Robot Framework** : exigences citées dans `[Documentation]` et `[Tags]` des cas de test (et `Force Tags` / `Test Tags`), verdicts lus dans `output.xml` ;
+  - **Robot Framework** : exigences citées dans `[Documentation]` et `[Tags]` des cas de test (et `Force Tags` / `Test Tags`), verdicts lus dans `output.xml` (lu en flux : taille illimitée) ;
   - **Squash TM** : API REST (commande **Traçabilité : Définir le jeton Squash TM**, jeton stocké dans le trousseau de VS Code ; ou `username` + mot de passe) ou **export Excel** (`tables`) ;
   - **rapports PDF** : identifiant du test et verdict sur une même ligne (PASS/FAIL, OK/KO, Réussi/Échec, Bloqué, Non exécuté ; regex réglables `testPattern` / `verdictPattern`).
 
@@ -252,7 +252,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 60 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
+- `npm test` : 61 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

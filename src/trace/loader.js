@@ -90,12 +90,22 @@ async function loadSources(cfg, env) {
   // Résultats Robot : rattachés par nom de test
   for (const file of await env.findFiles(t.robotResults || [])) {
     try {
-      const results = await cache.get(file, 'robot-output', async () => T.parseRobotOutput(await fs.promises.readFile(file, 'utf8'), file));
+      // Lecture en flux : un output.xml peut dépasser plusieurs centaines de Mo
+      const results = await cache.get(file, 'robot-output', () => T.parseRobotOutputFile(file));
+      // Robot compare les noms de tests sans tenir compte de la casse ni des espaces
+      const norm = (/** @type {string} */ n) => n.toLowerCase().replace(/[\s_]+/g, ' ').trim();
+      const same = (/** @type {string} */ a, /** @type {string | undefined} */ b) => !!b && path.resolve(a).toLowerCase() === path.resolve(path.isAbsolute(b) ? b : path.join(path.dirname(file), b)).toLowerCase();
       for (const r of results) {
-        const tc = tests.find(x => x.source === 'Robot Framework' && x.name === r.name);
+        const named = tests.filter(x => x.source === 'Robot Framework' && norm(x.name) === norm(r.name));
+        const tc = named.find(x => x.file && same(x.file, r.source)) || named[0];
         const res = { verdict: r.verdict, raw: r.raw, source: `Robot (${rel(file)})`, file, date: r.date };
         if (tc) tc.results.push(res);
-        else tests.push({ key: `robot-result:${file}#${r.longname}`, id: T.testIdOf(r.name, testIdRe), name: r.name, source: 'Robot Framework (résultat seul)', file, reqs: [], results: [res] });
+        else {
+          // Test absent des .robot configurés : ouvrir sa source (chemin enregistré dans output.xml) plutôt que le fichier de résultats
+          const src = r.source && /\.robot$/i.test(r.source) && fs.existsSync(r.source) ? r.source : undefined;
+          tests.push({ key: `robot-result:${file}#${r.longname}`, id: T.testIdOf(r.name, testIdRe), name: r.name, source: 'Robot Framework (résultat seul)',
+            file: src || file, line: src && r.line ? r.line - 1 : undefined, reqs: [], results: [res] });
+        }
       }
     } catch (e) { errors.push(`${rel(file)} : ${/** @type {Error} */ (e).message}`); }
   }

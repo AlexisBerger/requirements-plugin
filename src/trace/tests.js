@@ -112,22 +112,71 @@ function parseRobot(text, file, o) {
  */
 function parseRobotOutput(xml, file) {
   void file;
-  const out = [];
-  /** @type {string[]} */ const suites = [];
-  // Les <test> ne s'imbriquent pas ; leur statut est la DERNIÈRE balise <status> du bloc (après les mots-clés)
-  const re = /<suite\b([^>]*?)(\/?)>|<\/suite>|<test\b([^>]*)>([\s\S]*?)<\/test>/g;
-  let m;
-  while ((m = re.exec(xml))) {
-    if (m[0].startsWith('</suite')) { suites.pop(); continue; }
-    if (m[0].startsWith('<suite')) { if (!m[2]) suites.push(decodeXml(/\bname="([^"]*)"/.exec(m[1])?.[1] || '')); continue; }
-    const name = decodeXml(/\bname="([^"]*)"/.exec(m[3])?.[1] || '');
-    const statuses = [...m[4].matchAll(/<status\b([^>]*)>/g)];
-    const last = statuses[statuses.length - 1];
-    const raw = last ? (/\bstatus="([^"]*)"/.exec(last[1])?.[1] || '') : '';
-    const date = last ? (/\b(?:endtime|start)="([^"]*)"/.exec(last[1])?.[1]) : undefined;
-    out.push({ name, longname: [...suites, name].join('.'), verdict: /** @type {Verdict} */ (normalizeVerdict(raw) || 'NOT_RUN'), raw, date });
+  const p = new RobotOutputParser();
+  p.push(xml);
+  return p.end();
+}
+
+/**
+ * Lecture incrémentale d'un output.xml : les fichiers de résultats font souvent des centaines de Mo
+ * (mots-clés, messages) ; seules les balises <suite>, <test> et <status> sont examinées, sans charger
+ * le fichier en mémoire. Le statut d'un test est sa DERNIÈRE balise <status> (après celles des mots-clés).
+ */
+class RobotOutputParser {
+  constructor() {
+    this.buf = '';
+    /** @type {{ name: string, source?: string }[]} */ this.suites = [];
+    /** @type {{ name: string, line?: number, status?: string } | null} */ this.test = null;
+    /** @type {RobotResult[]} */ this.out = [];
   }
-  return out;
+  /** @param {string} chunk */
+  push(chunk) {
+    const text = this.buf + chunk;
+    const re = /<(\/?)(suite|test|status)\b([^>]*)>/g;
+    let m, end = 0;
+    while ((m = re.exec(text))) {
+      end = re.lastIndex;
+      const [, close, tag, attrs] = m;
+      const attr = (/** @type {string} */ k) => { const x = new RegExp(`\\b${k}="([^"]*)"`).exec(attrs); return x ? decodeXml(x[1]) : undefined; };
+      if (tag === 'suite') {
+        if (close) this.suites.pop();
+        else if (!attrs.endsWith('/')) this.suites.push({ name: attr('name') || '', source: attr('source') });
+      } else if (tag === 'test') {
+        if (!close) { const line = Number(attr('line')); this.test = { name: attr('name') || '', line: line > 0 ? line : undefined }; }
+        else if (this.test) {
+          const st = this.test.status || '';
+          const raw = /\bstatus="([^"]*)"/.exec(st)?.[1] || '';
+          const suite = this.suites[this.suites.length - 1];
+          this.out.push({
+            name: this.test.name, longname: [...this.suites.map(x => x.name), this.test.name].join('.'),
+            verdict: /** @type {Verdict} */ (normalizeVerdict(raw) || 'NOT_RUN'), raw,
+            date: /\b(?:endtime|start)="([^"]*)"/.exec(st)?.[1], source: suite?.source, line: this.test.line
+          });
+          this.test = null;
+        }
+      } else if (!close && this.test) this.test.status = attrs;
+    }
+    // Conserver une balise coupée en fin de morceau
+    const lt = text.lastIndexOf('<');
+    this.buf = lt >= end && text.indexOf('>', lt) < 0 ? text.slice(lt) : '';
+  }
+  end() { this.buf = ''; return this.out; }
+}
+
+/**
+ * @typedef {{ name: string, longname: string, verdict: Verdict, raw: string, date?: string, source?: string, line?: number }} RobotResult
+ * @param {string} file chemin d'un output.xml
+ * @returns {Promise<RobotResult[]>}
+ */
+function parseRobotOutputFile(file) {
+  const fs = require('fs');
+  return new Promise((resolve, reject) => {
+    const p = new RobotOutputParser();
+    fs.createReadStream(file, { encoding: 'utf8', highWaterMark: 1 << 20 })
+      .on('data', c => p.push(String(c)))
+      .on('error', reject)
+      .on('end', () => resolve(p.end()));
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -305,6 +354,7 @@ async function fetchSquash(cfg, auth, idRe, testIdRe, fetchFn = /** @type {any} 
 }
 
 module.exports = {
+  parseRobotOutputFile, RobotOutputParser,
   parseRobot, parseRobotOutput, parseReport, parseTestTable, fetchSquash,
   normalizeVerdict, testIdOf, VERDICT_RANK, DEFAULT_TEST_ID, DEFAULT_VERDICT, SQUASH_STATUS
 };
