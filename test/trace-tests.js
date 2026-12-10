@@ -347,6 +347,27 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.deepStrictEqual(get('C-002').parents.map(p => p.id), ['A-002']);
   });
 
+  test('filtre : « || » entre groupes de conditions', () => {
+    const { parseFilter, matchesFilter, combineFilter } = require('../src/core/attrFilter');
+    const r = (st, lot) => ({ id: 'X', title: 't', text: '', attributes: [{ key: 'Statut', value: st }, { key: 'Lot', value: lot }] });
+    const f = parseFilter('Statut = NC || Statut = Validé | En revue; Lot = 1');
+    assert.deepStrictEqual(f.groups.map(g => g.map(c => `${c.key}${c.op}${c.values.join('/')}`)), [['Statut=NC'], ['Statut=Validé/En revue', 'Lot=1']]);
+    assert.strictEqual(f.conditions.length, 3);
+    assert.deepStrictEqual([r('NC', '2'), r('Validé', '1'), r('En revue', '1'), r('Validé', '2'), r('Brouillon', '1')].map(x => matchesFilter(x, f)), [true, true, true, false, false]);
+    assert.throws(() => parseFilter('Statut = NC ||'), /Groupe vide/);
+    assert.throws(() => parseFilter('|| Lot = 1'), /Groupe vide/);
+    assert.strictEqual(parseFilter('Statut = A | B').groups.length, 1, 'un seul « | » sépare des valeurs');
+    assert.strictEqual(combineFilter('A = 1 || B = 2', 'C = 3'), 'A = 1; C = 3 || B = 2; C = 3');
+    assert.strictEqual(combineFilter('A = 1', 'C = 3', 'or'), 'A = 1 || C = 3');
+    assert.strictEqual(combineFilter('', 'C = 3'), 'C = 3');
+    // Champs de traçabilité
+    const { filterSubject } = require('../src/trace/traceIndex');
+    const { LABELS } = require('../src/trace/engine');
+    const q = [...TRACE.reqs.values()];
+    const sel = expr => q.filter(i => matchesFilter(filterSubject({ id: i.id, version: i.version, title: i.title, text: '', attributes: [] }, i, LABELS), parseFilter(expr), i.docName)).map(i => i.id).sort();
+    assert.deepStrictEqual(sel('Couverture ~ NC || Test ~ Échec'), ['SDD-NAV-002', 'SRS-NAV-010', 'SYS-004']);
+  });
+
   // ----------------------------------------------------------------- vues dans VS Code (simulé)
   const waitTrace = async trace => {
     for (let i = 0; i < 400 && (!trace.result || trace.loading); i++) await new Promise(r => setTimeout(r, 25));

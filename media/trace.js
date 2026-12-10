@@ -134,7 +134,7 @@
         <div class="toolbar">
           <input type="search" id="q" placeholder="Rechercher (id, titre, colonnes, tests…)" value="${esc(query)}">
           <input type="search" id="expr" placeholder="Filtre : Lot = Lot 1; Responsable ~ Martin; Couverture ~ NC; Priorité = Haute" value="${esc(expr)}"
-            title="Même syntaxe que le filtre par attributs. Champs : attributs de l'exigence, colonnes des matrices, Couverture, Statut matrice, Parent, Test, Applicable, Applicable à, Non applicable à, Niveau, Incohérences. Cliquez une cellule pour ajouter une condition.">
+            title="Même syntaxe que le filtre par attributs (« ; » = et, « a | b » = l'une des valeurs, « || » = ou entre groupes). Champs : attributs de l'exigence, colonnes des matrices, Couverture, Statut matrice, Parent, Test, Applicable, Applicable à, Non applicable à, Niveau, Incohérences. Cliquez une cellule pour ajouter une condition.">
           ${filterError ? `<span class="error">${esc(filterError)}</span>` : ''}
           <button id="toTree" title="Appliquer ce filtre à l'arbre de couverture">Filtrer l'arbre</button>
           <button id="csv">Exporter CSV</button>
@@ -161,7 +161,8 @@
     document.getElementById('expr').addEventListener('input', ev => { expr = ev.target.value; clearTimeout(t); t = setTimeout(sendExpr, 250); });
     app.querySelectorAll('[data-cond]').forEach(c => c.addEventListener('click', () => {
       const cond = c.getAttribute('data-cond');
-      expr = expr.trim() ? `${expr.trim()}; ${cond}` : cond;
+      // « et » : la condition s'ajoute à chaque groupe « || »
+      expr = expr.trim() ? expr.split('||').map(g => g.trim() ? `${g.trim()}; ${cond}` : cond).join(' || ') : cond;
       sendExpr();
     }));
     app.querySelectorAll('a[data-uid]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); vscode.postMessage({ type: 'reveal', uid: a.getAttribute('data-uid') }); }));

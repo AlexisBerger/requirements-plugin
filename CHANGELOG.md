@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.0
+- Filtres (attributs, comparaison, traçabilité) : **`||`** = ou entre groupes de conditions, `;` restant prioritaire : `Couverture ~ NC || Test ~ FAIL; Lot = Lot 1` = « NC » ou « échec du lot 1 ».
+- Assistant de filtre : choix « Ajouter comme alternative (OU) » ; ajout d'une condition (assistant, clic sur une cellule du tableau de couverture) appliqué à chaque groupe.
+
 ## 1.12.0
 - Traçabilité : une exigence de bas niveau peut tracer **directement** une exigence de haut niveau, en sautant un ou plusieurs niveaux (ex. conception → système).
   - Elle apparaît dans la colonne **Exigences parents** (en italique, avec le niveau dans l'info-bulle) et, côté haut niveau, dans **Exigences enfants** et dans l'arbre.

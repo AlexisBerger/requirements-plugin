@@ -58,7 +58,7 @@ function registerTraceability(context, index, log) {
       title: 'Filtrer la traçabilité',
       value: trace.filter?.expr || '',
       placeHolder: 'Lot = Lot 1; Couverture ~ NC; Priorité = Haute',
-      prompt: 'Même syntaxe que le filtre par attributs. Champs : attributs de l\'exigence, colonnes des matrices, Couverture, Statut matrice, Parent, Test, Applicable, Applicable à, Non applicable à, Niveau, Incohérences.',
+      prompt: 'Même syntaxe que le filtre par attributs (« ; » = et, « a | b » = l\'une des valeurs, « || » = ou entre groupes). Champs : attributs de l\'exigence, colonnes des matrices, Couverture, Statut matrice, Parent, Test, Applicable, Applicable à, Non applicable à, Niveau, Incohérences.',
       validateInput: v => { try { parseFilter(v); return undefined; } catch (e) { return /** @type {Error} */ (e).message; } }
     });
     if (expr !== undefined) trace.setFilter(expr);

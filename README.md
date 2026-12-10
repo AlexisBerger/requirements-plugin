@@ -165,6 +165,7 @@ Bouton **⛃ Filtrer** de la vue *Spécifications* (ou commande **Spec : Filtrer
 | `Version >= 2` | comparaison numérique ou de version (`>`, `>=`, `<`, `<=`) |
 | `Justification` / `!Justification` | attribut présent / absent |
 | `Statut = Validé; Priorité = Haute` | toutes les conditions (`;` ou `&&`) |
+| `Statut = NC \|\| Priorité = Haute; Lot = 1` | l'un des groupes (`\|\|` = ou entre groupes ; `;` est prioritaire : « NC » ou « Haute et lot 1 ») |
 
 Champs utilisables en plus des attributs : `id`, `version`, `titre`, `texte`, `note`, `document`. Dans le rapport de comparaison, une exigence est retenue si son ancienne **ou** sa nouvelle version satisfait le filtre ; les exports `.diff` et CSV en tiennent compte.
 
@@ -254,7 +255,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 65 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
+- `npm test` : 66 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

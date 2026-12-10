@@ -148,7 +148,7 @@
         <div class="row">
           <span class="attr-filter">
             <input type="search" id="attrFilter" placeholder="Filtrer par attributs : Statut = Validé; Priorité != Basse" value="${esc(attrExpr)}"
-              title="Conditions séparées par « ; ». Opérateurs : =  !=  ~ (contient)  !~  >  >=  <  <= ; « Clé » seule = présent, « !Clé » = absent ; « a | b » = l'une des valeurs. Champs : id, version, titre, texte, note, document. Une exigence est retenue si son ancienne OU sa nouvelle version satisfait le filtre. Appliqué aussi aux exports .diff et CSV.">
+              title="Conditions séparées par « ; ». Opérateurs : =  !=  ~ (contient)  !~  >  >=  <  <= ; « Clé » seule = présent, « !Clé » = absent ; « a | b » = l'une des valeurs ; « A; B || C » = (A et B) ou C. Champs : id, version, titre, texte, note, document. Une exigence est retenue si son ancienne OU sa nouvelle version satisfait le filtre. Appliqué aussi aux exports .diff et CSV.">
             ${attrError ? `<span class="error">${esc(attrError)}</span>` : attrIdx ? `<span class="muted">${D.items.length - outOfFilter} exigence(s) retenue(s)</span>` : ''}
           </span>
           <label class="check" title="Ne tenir compte que des changements des exigences dont le numéro de version a changé (les ajouts et suppressions restent affichés). Les exigences modifiées sans changement de version sont comptées comme inchangées, y compris dans les exports .diff et CSV.">

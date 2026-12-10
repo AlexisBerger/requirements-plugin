@@ -10,7 +10,7 @@ const { GraphPanel } = require('./ui/graphPanel');
 const { DiffPanel, registerDiffContentProvider } = require('./ui/diffPanel');
 const { setting } = require('./config');
 const { SETTINGS } = require('./configSchema');
-const { parseFilter, attributeInventory, quoteValue } = require('./core/attrFilter');
+const { parseFilter, attributeInventory, quoteValue, combineFilter } = require('./core/attrFilter');
 const { specFamily } = require('./core/model');
 const { registerTraceability } = require('./trace/register');
 
@@ -291,7 +291,7 @@ function activate(context) {
       title: 'Filtrer les exigences par attributs',
       value: initial,
       placeHolder: 'Statut = Validé; Priorité != Basse; Description ~ capteur',
-      prompt: 'Conditions séparées par « ; ». Opérateurs : =  !=  ~ (contient)  !~  >  >=  <  <=  ; « Clé » seule = présent, « !Clé » = absent ; « a | b » = l\'une des valeurs. Champs : id, version, titre, texte, note, document.',
+      prompt: 'Conditions séparées par « ; ». Opérateurs : =  !=  ~ (contient)  !~  >  >=  <  <=  ; « Clé » seule = présent, « !Clé » = absent ; « a | b » = l\'une des valeurs ; « A; B || C » = (A et B) ou C. Champs : id, version, titre, texte, note, document.',
       validateInput: v => { try { parseFilter(v); return undefined; } catch (e) { return /** @type {Error} */ (e).message; } }
     });
     return expr;
@@ -336,7 +336,8 @@ function activate(context) {
     let expr = cond;
     if (current) {
       const how = await vscode.window.showQuickPick([
-        { label: '$(add) Ajouter au filtre actuel (ET)', description: `${current}; ${cond}`, v: `${current}; ${cond}` },
+        { label: '$(add) Ajouter au filtre actuel (ET)', description: combineFilter(current, cond), v: combineFilter(current, cond) },
+        { label: '$(split-horizontal) Ajouter comme alternative (OU, « || »)', description: combineFilter(current, cond, 'or'), v: combineFilter(current, cond, 'or') },
         { label: '$(replace) Remplacer le filtre actuel', description: cond, v: cond }
       ], { title: 'Filtre par attributs' });
       if (!how) return;

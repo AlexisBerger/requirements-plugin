@@ -13,13 +13,16 @@
  *   Version >= 2               comparaison numérique / de version (>, >=, <, <=)
  *   Justification              l'attribut est présent (et non vide)
  *   !Justification             l'attribut est absent
+ *   A; B || C; D               « || » : ou entre groupes de conditions ; « ; » (et) est prioritaire,
+ *                              soit (A et B) ou (C et D)
  * Champs spéciaux (si aucun attribut ne porte ce nom) : id, version, titre, texte, note, document.
  */
 
 /** @typedef {import('./parser').Requirement} Requirement */
 /**
  * @typedef {{ key: string, op: 'exists'|'absent'|'='|'!='|'~'|'!~'|'>'|'>='|'<'|'<=', values: string[] }} Condition
- * @typedef {{ expr: string, conditions: Condition[] }} Filter
+ * @typedef {{ expr: string, conditions: Condition[], groups: Condition[][] }} Filter
+ *   groups : groupes reliés par « ou » (chaque groupe : conditions reliées par « et ») ; conditions : toutes, à plat
  */
 
 /** Minuscules sans accents ni espaces superflus. */
@@ -36,8 +39,20 @@ const SPECIAL = { id: 'id', identifiant: 'id', version: 'version', titre: 'title
  * @returns {Filter} lève une erreur explicite si l'expression est invalide
  */
 function parseFilter(expr) {
+  /** @type {Condition[][]} */ const groups = [];
+  const alts = String(expr || '').split('||');
+  for (const alt of alts) {
+    const g = parseGroup(alt);
+    if (g.length) groups.push(g);
+    else if (alts.length > 1) throw new Error(`Groupe vide autour de « || » : « ${String(expr).trim()} »`);
+  }
+  return { expr: String(expr || '').trim(), conditions: groups.flat(), groups };
+}
+
+/** Conditions d'un groupe (séparées par « ; » ou « && »). @param {string} text @returns {Condition[]} */
+function parseGroup(text) {
   /** @type {Condition[]} */ const conditions = [];
-  for (const raw of String(expr || '').split(/;|&&/)) {
+  for (const raw of text.split(/;|&&/)) {
     const part = raw.trim();
     if (!part) continue;
     let found = null;
@@ -58,7 +73,7 @@ function parseFilter(expr) {
     if (!values.length) throw new Error(`Valeur manquante après « ${found.op} » : « ${part} »`);
     conditions.push({ key, op: /** @type {Condition['op']} */ (found.op), values });
   }
-  return { expr: String(expr || '').trim(), conditions };
+  return conditions;
 }
 
 /** Valeurs d'un champ pour une exigence (attribut du même nom, sinon champ spécial). */
@@ -89,7 +104,13 @@ function compare(/** @type {string} */ a, /** @type {string} */ b) {
  */
 function matchesFilter(r, filter, docName = '') {
   if (!filter || !filter.conditions.length) return true;
-  return filter.conditions.every(c => {
+  const groups = filter.groups || [filter.conditions];
+  return groups.some(g => g.every(c => matchesCondition(r, c, docName)));
+}
+
+/** @param {Requirement} r @param {Condition} c @param {string} docName */
+function matchesCondition(r, c, docName) {
+  {
     const vals = fieldValues(r, c.key, docName).filter(v => String(v).trim() !== '');
     const fv = vals.map(fold), want = c.values.map(fold);
     switch (c.op) {
@@ -104,7 +125,7 @@ function matchesFilter(r, filter, docName = '') {
         return c.op === '>' ? d > 0 : c.op === '>=' ? d >= 0 : c.op === '<' ? d < 0 : d <= 0;
       }));
     }
-  });
+  }
 }
 
 /**
@@ -135,9 +156,21 @@ function attributeInventory(reqs) {
     .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
 }
 
+/**
+ * Ajoute une condition à une expression : avec « et », elle s'ajoute à chaque groupe « || » ;
+ * avec « ou », elle forme un nouveau groupe.
+ * @param {string} expr @param {string} cond @param {'and' | 'or'} [how]
+ */
+function combineFilter(expr, cond, how = 'and') {
+  const e = String(expr || '').trim();
+  if (!e) return cond;
+  if (how === 'or') return `${e} || ${cond}`;
+  return e.split('||').map(g => g.trim() ? `${g.trim()}; ${cond}` : cond).join(' || ');
+}
+
 /** Échappe une valeur pour l'insérer dans une expression (« ; » et « | » sont des séparateurs). */
 function quoteValue(/** @type {string} */ v) {
   return v.replace(/[;|]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-module.exports = { parseFilter, matchesFilter, attributeInventory, fieldValues, fold, quoteValue };
+module.exports = { combineFilter, parseFilter, matchesFilter, attributeInventory, fieldValues, fold, quoteValue };
