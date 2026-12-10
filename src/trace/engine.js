@@ -104,6 +104,7 @@ const ISSUE_TYPES = {
   'stale-test': 'Testées sur une version obsolète',
   'test-unknown-req': 'Tests : exigence inconnue',
   'duplicate-id': 'Identifiant défini dans plusieurs niveaux',
+  'skip-level': 'Tracées en sautant un niveau',
   config: 'Configuration'
 };
 
@@ -279,6 +280,13 @@ function buildTraceability(input) {
           ch.via.add('reference');
           children.set(/** @type {string} */ (c.uid), ch);
         }
+        // Traces directes depuis un niveau plus bas (niveau intermédiaire sauté : SDD → SYS)
+        /** @type {{ uid: string, doc: string, level: number, via: string[], citedVersion?: string, stale: boolean, skip: true }[]} */ const deep = [];
+        for (let j = i + 2; j < L; j++) for (const c of citersOf(j, r.id)) {
+          const cited = c.occurrences.find(o => o.id === r.id && o.version)?.version;
+          deep.push({ uid: /** @type {string} */ (c.uid), doc: /** @type {string} */ (c.specKey), level: j, via: ['reference'], citedVersion: cited,
+            stale: checkVersions && !!cited && !!r.version && !sameVersion(cited, r.version), skip: true });
+        }
         // Lignes de matrices, avec les documents enfants auxquels chacune s'applique
         const matrixLinks = [];
         for (const m of docMatrices) {
@@ -351,6 +359,8 @@ function buildTraceability(input) {
           } else if (!applicable) status = 'NA';
           else if (required.length) status = required.map(t => t.status).reduce((a, b) => (WORST[b] < WORST[a] ? b : a));
           else status = unknown.map(t => t.status).reduce((a, b) => ((RANK[b] || (b === 'LINK' ? 2.5 : 0)) > (RANK[a] || (a === 'LINK' ? 2.5 : 0)) ? b : a), 'NONE');
+          // Tracée directement par un niveau plus bas : liée, même sans exigence du niveau intermédiaire
+          if (status === 'NONE' && deep.length && !required.length) status = 'LINK';
         }
         // Tests qui citent r
         const tlinks = (testsByReq.get(r.id) || []).map(x => ({
@@ -368,7 +378,7 @@ function buildTraceability(input) {
           uid, id: r.id, version: r.version, title: r.title, doc: doc.key, docName: doc.name, level: i, applicable,
           applicability: filterNA ? `filtre ${lv.applicabilityExpr}` : (isLeaf ? attrLeaf : attr) ? `${(isLeaf ? attrLeaf : attr)?.key} = ${(isLeaf ? attrLeaf : attr)?.raw}` : '',
           status, matrix: matrixLinks, targets,
-          children: [...children.values()].map(c => ({ ...c, via: [...c.via] })),
+          children: [...[...children.values()].map(c => ({ ...c, via: [...c.via], level: i + 1 })), ...deep.filter(d => !children.has(d.uid))],
           tests: tlinks, testStatus, isLeaf, issues: /** @type {Issue[]} */ ([])
         };
         reqs.set(uid, info);
@@ -399,6 +409,9 @@ function buildTraceability(input) {
             if (x.status === 'TR') add({ type: 'transferred', severity: 'info', message: `${who} transférée (TR)${forDocs} dans ${x.name}.`, file: x.file, row: x.row });
             if ((filterNA || attr?.none) && (x.status === 'C' || x.status === 'PC')) add({ type: 'applicability', severity: 'info', message: `${who} n'est pas applicable (${info.applicability}) mais est déclarée ${STATUS_LABEL[x.status]} dans ${x.name}.`, file: x.file, row: x.row });
           }
+          if (deep.length) add({ type: 'skip-level', severity: 'info',
+            message: `${who} est tracée directement par ${[...new Set(deep.map(d => `${model.byUid.get(d.uid)?.id} (${levels[d.level].name})`))].join(', ')}, sans passer par le niveau ${target}.` });
+          for (const c of deep) if (c.stale) add({ type: 'stale-coverage', severity: 'warning', message: `${who} : ${model.byUid.get(c.uid)?.id} cite la version ${c.citedVersion} (version courante ${r.version}).` });
           for (const c of children.values()) if (c.stale) {
             const cr = model.byUid.get(c.uid);
             add({ type: 'stale-coverage', severity: 'warning', message: `${who} : ${cr?.id} cite la version ${c.citedVersion} (version courante ${r.version}).` });
@@ -438,10 +451,13 @@ function buildTraceability(input) {
   for (const info of reqs.values()) info.parents = [];
   for (const info of reqs.values()) for (const c of info.children) {
     const ch = reqs.get(c.uid);
-    if (ch) ch.parents.push({ uid: info.uid, id: info.id, via: c.via, citedVersion: c.citedVersion, stale: !!c.stale,
+    if (ch) ch.parents.push({ uid: info.uid, id: info.id, level: info.level, skip: !!c.skip, via: c.via, citedVersion: c.citedVersion, stale: !!c.stale,
       status: (info.targets.find((/** @type {any} */ t) => t.doc === ch.doc) || {}).status || info.status,
       applicable: (info.targets.find((/** @type {any} */ t) => t.doc === ch.doc) || {}).applicable ?? null });
   }
+
+  // Parent direct (niveau juste au-dessus) d'abord, puis les traces directes des niveaux plus hauts
+  for (const info of reqs.values()) info.parents.sort((/** @type {any} */ a, /** @type {any} */ b) => b.level - a.level);
 
   // 5. Statistiques par document (vers le niveau suivant, ou vers les tests)
   const stats = levels.flatMap(lv => lv.docs.map(d => {

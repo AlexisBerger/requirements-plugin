@@ -325,6 +325,28 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.deepStrictEqual(get('P-001', 'SYS_v1.docx').parents, []);
   });
 
+  test('traçabilité : trace directe en sautant un niveau (conception → système)', () => {
+    const m = new SpecModel();
+    m.options = { ...DEFAULT_OPTIONS };
+    m.setSpec('a', { name: 'SYS_v1.docx', path: '/x/SYS_v1.docx', text: '[A-001/2] (Un)\nTexte.\n[ReqEnd]\n[A-002/1] (Deux)\nTexte.\n[ReqEnd]' });
+    m.setSpec('b', { name: 'SRS_v1.docx', path: '/x/SRS_v1.docx', text: '[B-001/1] (B)\nCouvre A-002/1.\n[ReqEnd]' });
+    m.setSpec('c', { name: 'SDD_v1.docx', path: '/x/SDD_v1.docx', text: '[C-001/1] (C)\nCouvre B-001/1 et directement A-001/1.\n[ReqEnd]\n[C-002/1] (C2)\nCouvre A-002.\n[ReqEnd]' });
+    m.rebuild();
+    const r = buildTraceability({ model: m, levels: [{ name: 'Système', documents: ['SYS_*'] }, { name: 'Logiciel', documents: ['SRS_*'] }, { name: 'Conception', documents: ['SDD_*'] }], matrices: [], tests: [] });
+    const get = id => [...r.reqs.values()].find(q => q.id === id);
+    // A-001 : aucune exigence logicielle, mais tracée directement par C-001 → liée, pas « non couverte »
+    assert.strictEqual(get('A-001').status, 'LINK');
+    assert.deepStrictEqual(get('A-001').children.map(c => `${m.byUid.get(c.uid).id}:${c.skip}:${c.level}:${c.stale}`), ['C-001:true:2:true']);
+    assert.ok(!get('A-001').issues.some(i => i.type === 'uncovered'));
+    assert.ok(get('A-001').issues.some(i => i.type === 'skip-level' && /C-001 \(Conception\)/.test(i.message)));
+    assert.ok(get('A-001').issues.some(i => i.type === 'stale-coverage' && /C-001 cite la version 1/.test(i.message)));
+    // Colonne « Exigences parents » de C-001 : B-001 (niveau suivant) et A-001 (trace directe)
+    assert.deepStrictEqual(get('C-001').parents.map(p => `${p.id}:${p.skip}`), ['B-001:false', 'A-001:true']);
+    // A-002 : couverte par B-001 et aussi tracée directement par C-002
+    assert.deepStrictEqual(get('A-002').children.map(c => `${m.byUid.get(c.uid).id}:${!!c.skip}`), ['B-001:false', 'C-002:true']);
+    assert.deepStrictEqual(get('C-002').parents.map(p => p.id), ['A-002']);
+  });
+
   // ----------------------------------------------------------------- vues dans VS Code (simulé)
   const waitTrace = async trace => {
     for (let i = 0; i < 400 && (!trace.result || trace.loading); i++) await new Promise(r => setTimeout(r, 25));

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.12.0
+- Traçabilité : une exigence de bas niveau peut tracer **directement** une exigence de haut niveau, en sautant un ou plusieurs niveaux (ex. conception → système).
+  - Elle apparaît dans la colonne **Exigences parents** (en italique, avec le niveau dans l'info-bulle) et, côté haut niveau, dans **Exigences enfants** et dans l'arbre.
+  - Une exigence tracée seulement de cette façon est « Liée » et non plus « Non couverte » (sauf si un document du niveau suivant est explicitement applicable).
+  - Nouvelle catégorie d'incohérence (information) « Tracées en sautant un niveau » ; version citée obsolète signalée.
+
 ## 1.11.0
 - Tableau de couverture : colonne **Exigences parents** pour les documents des niveaux inférieurs (lien par référence ou par matrice, version citée obsolète signalée, clic pour ouvrir l'exigence parent) ; champ de filtre `Parent` ; colonne ajoutée à l'export CSV et à l'info-bulle de l'arbre.
 - Correction : exigences enfants absentes de la spécification de haut niveau quand le document enfant recopie l'en-tête de l'exigence parent (même format `[ID/version] (titre)`) — la référence était rattachée à cette copie locale. Les exigences enfants sont désormais trouvées directement par l'identifiant cité, et la double définition est signalée (incohérence « Identifiant défini dans plusieurs niveaux »).

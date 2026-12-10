@@ -69,3 +69,5 @@ a.test.v-BLOCKED { color: var(--vscode-charts-orange, #d18616); }
 .pill.req { box-shadow: inset 0 0 0 1px rgba(255,255,255,.45); }
 .appl { font-size: 11px; color: var(--vscode-descriptionForeground, #999); margin-top: 3px; white-space: nowrap; }
 a.req .ver { color: var(--vscode-descriptionForeground, #999); }
+a.req.skip { font-style: italic; text-decoration: underline dotted; }
+a.req.skip::after { content: ' ⤵'; font-style: normal; opacity: .7; }

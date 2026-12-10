@@ -92,6 +92,7 @@ class CoverageTreeProvider {
           const inTargets = new Set(info.targets.flatMap((/** @type {any} */ t) => t.rows));
           info.matrix.forEach((/** @type {any} */ _m, /** @type {number} */ i) => { if (!inTargets.has(i)) out.push({ k: 'matrix', uid: n.uid, i, p }); });
           info.targets.forEach((/** @type {any} */ _t, /** @type {number} */ i) => out.push({ k: 'target', uid: n.uid, i, p }));
+          for (const c of info.children) if (c.skip && !n.p.includes(c.uid)) out.push({ k: 'req', uid: c.uid, p });
         } else {
           info.matrix.forEach((/** @type {any} */ _m, /** @type {number} */ i) => out.push({ k: 'matrix', uid: n.uid, i, p }));
           for (const c of info.children) if (!n.p.includes(c.uid)) out.push({ k: 'req', uid: c.uid, p });
@@ -183,7 +184,7 @@ class CoverageTreeProvider {
         const parentUid = n.p.split('>').pop()?.split('#')[0];
         const link = parentUid && r.reqs.get(parentUid)?.children.find((/** @type {any} */ c) => c.uid === n.uid);
         const parts = [
-          link ? `${link.via.includes('matrix') && link.via.includes('reference') ? 'matrice + réf.' : link.via.includes('matrix') ? 'matrice' : 'réf.'}${link.stale ? ` ⚠ cite v${link.citedVersion}` : ''}` : '',
+          link ? `${link.via.includes('matrix') && link.via.includes('reference') ? 'matrice + réf.' : link.via.includes('matrix') ? 'matrice' : 'réf.'}${link.skip ? ` directe (${r.levels[link.level]?.name})` : ''}${link.stale ? ` ⚠ cite v${link.citedVersion}` : ''}` : '',
           info.applicable ? (SHORT[st] || st) : 'non applicable',
           !info.isLeaf && info.children.length ? `→ ${info.children.length}` : '',
           info.tests.length ? `${info.tests.length} test(s)` : '',
@@ -193,7 +194,7 @@ class CoverageTreeProvider {
         it.description = parts.join(' · ');
         const md = new vscode.MarkdownString(`**${info.id}**${info.version ? ` · version ${info.version}` : ''} — ${info.title}\n\n*${info.docName}*\n\n`);
         md.appendMarkdown(`${info.isLeaf ? 'Tests' : 'Couverture'} : **${LABELS[st] || st}**${info.applicable ? '' : ' — *non applicable*'}\n\n`);
-        if (info.parents?.length) md.appendMarkdown(`Exigences parents : ${info.parents.map((/** @type {any} */ c) => c.id + (c.stale ? ` (cite v${c.citedVersion})` : '')).join(', ')}\n\n`);
+        if (info.parents?.length) md.appendMarkdown(`Exigences parents : ${info.parents.map((/** @type {any} */ c) => c.id + (c.skip ? ` (${r.levels[c.level]?.name}, trace directe)` : '') + (c.stale ? ` (cite v${c.citedVersion})` : '')).join(', ')}\n\n`);
         if (info.applicability) md.appendMarkdown(`Applicabilité : ${info.applicability.replace(/[\\`*_{}[\]()#+!|<>]/g, '\\$&')}\n\n`);
         for (const t of info.targets || []) md.appendMarkdown(`- → ${path.basename(t.docName)} : **${t.applicable === false ? 'non applicable' : SHORT[t.status] || t.status}**${t.by ? ` *(${t.by.replace(/[\\`*_{}[\]()#+!|<>]/g, '\\$&')})*` : ''}\n`);
         if (info.targets?.length) md.appendMarkdown('\n');
