@@ -353,7 +353,102 @@ async function fetchSquash(cfg, auth, idRe, testIdRe, fetchFn = /** @type {any} 
   return { tests: [...byId.values()], warnings };
 }
 
+// ---------------------------------------------------------------------------
+// Exports CSV d'exécution de campagne Squash TM (rapports de test)
+// ---------------------------------------------------------------------------
+
+/** Colonnes des exports de campagne (simple, standard, complet) et des exports personnalisés. */
+const CAMPAIGN_HEADERS = {
+  ref: /^tc[ _]ref(erence)?$|^tc - reference$|^reference( du cas de test)?$/,
+  tcId: /^tc[ _]id$|^tc - id$/,
+  name: /^tc[ _]name$|^test[ _]case$|^tc - (name|nom)$|^(nom du )?cas de test$/,
+  verdict: /^exec[ _]status$|^exec - (status|statut)$|^statut d'execution$|^execution status$/,
+  date: /^exec[ _]date$|^exec - (execution date|date d'execution)$|^date d'execution$/,
+  iteration: /^it[ _]name$|^iteration$|^it - (name|nom)$/,
+  itNum: /^it[ _]num$/,
+  dataset: /^dataset$|^tc - dataset$|^jeu de donnees$/
+};
+
+/** Statuts Squash en français (interface et exports traduits). */
+const SQUASH_STATUS_FR = { 'succes': 'PASS', 'echec': 'FAIL', 'bloque': 'BLOCKED', 'a executer': 'NOT_RUN', 'en cours': 'NOT_RUN',
+  'non testable': 'NA', 'arbitre': 'NA', 'annule': 'NOT_RUN', 'ignore': 'NOT_RUN', 'erreur': 'FAIL', 'avertissement': 'PASS', 'pret': 'NOT_RUN' };
+
+/** Verdict d'un statut d'exécution Squash (code anglais, libellé français ou verdict usuel). @param {string} raw */
+function squashVerdict(raw) {
+  const code = raw.trim().toUpperCase().replace(/[\s-]+/g, '_');
+  if (code in SQUASH_STATUS) return /** @type {Verdict} */ (SQUASH_STATUS[/** @type {keyof typeof SQUASH_STATUS} */ (code)]);
+  const f = fold(raw).replace(/[\s_-]+/g, ' ').trim();
+  return /** @type {Verdict | null} */ (SQUASH_STATUS_FR[/** @type {keyof typeof SQUASH_STATUS_FR} */ (f)] || normalizeVerdict(raw));
+}
+
+/** Date d'exécution en ISO (« 05/12/2026 14:30 », « 2026-12-05 14:30:00 ») pour comparer. @param {string} raw */
+function isoDate(raw) {
+  const s = String(raw || '').trim();
+  let m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}T${(m[4] || '0').padStart(2, '0')}:${m[5] || '00'}:${m[6] || '00'}`;
+  m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}T${m[4] || '00'}:${m[5] || '00'}:${m[6] || '00'}`;
+  return undefined;
+}
+
+/**
+ * @typedef {{ id: string, ref: string, name: string, squashId: string, verdict: Verdict, raw: string, date?: string,
+ *   iteration: string, line: number, executions: number }} CampaignResult
+ */
+
+/**
+ * Export CSV d'exécution de campagne Squash TM : un résultat par cas de test, celui de la DERNIÈRE exécution
+ * (date d'exécution ; un cas planifié mais pas encore exécuté dans une itération plus récente ne masque pas
+ * un résultat antérieur). L'export complet (une ligne par pas de test) est regroupé par cas de test.
+ * @param {{ name: string, rows: string[][] }[]} sheets
+ * @param {{ columns?: Record<string, string>, sheet?: string }} cfg
+ * @param {RegExp} testIdRe
+ * @returns {{ results: CampaignResult[], columns: Record<string, string> }}
+ */
+function parseCampaignExport(sheets, cfg, testIdRe) {
+  const names = cfg.columns || {};
+  const cand = cfg.sheet ? sheets.filter(s => fold(s.name) === fold(cfg.sheet || '')) : sheets;
+  for (const sh of cand) {
+    for (let h = 0; h < Math.min(sh.rows.length, 20); h++) {
+      const hdr = (sh.rows[h] || []).map(String);
+      const col = (/** @type {keyof typeof CAMPAIGN_HEADERS} */ k) => {
+        const given = names[k === 'ref' ? 'id' : k];
+        return given ? hdr.findIndex(c => headerMatches(c, given)) : hdr.findIndex(c => CAMPAIGN_HEADERS[k].test(fold(c).replace(/\s+/g, ' ')));
+      };
+      const c = { ref: col('ref'), tcId: col('tcId'), name: col('name'), verdict: col('verdict'), date: col('date'), iteration: col('iteration'), itNum: col('itNum'), dataset: col('dataset') };
+      if (c.verdict < 0 || (c.ref < 0 && c.name < 0 && c.tcId < 0)) continue;
+      /** @type {Map<string, CampaignResult & { executed: boolean }>} */ const best = new Map();
+      /** @type {Set<string>} */ const seen = new Set();
+      for (let r = h + 1; r < sh.rows.length; r++) {
+        const row = sh.rows[r] || [];
+        const cell = (/** @type {number} */ i) => (i >= 0 ? String(row[i] ?? '').trim() : '');
+        const ref = cell(c.ref), name = cell(c.name), squashId = cell(c.tcId), raw = cell(c.verdict);
+        if (!ref && !name && !squashId) continue;
+        const iteration = [cell(c.itNum), cell(c.iteration)].filter(Boolean).join(' ');
+        // Export complet : une ligne par pas, même statut de l'élément du plan de test
+        const itpi = [iteration, squashId || ref || name, cell(c.dataset)].join('|');
+        if (seen.has(itpi)) continue;
+        seen.add(itpi);
+        const verdict = squashVerdict(raw) || 'NOT_RUN';
+        const date = isoDate(cell(c.date));
+        const executed = !!date || !['NOT_RUN'].includes(verdict);
+        const id = ref || testIdOf(name || squashId, testIdRe);
+        const key = squashId || id;
+        const prev = best.get(key);
+        const res = { id, ref, name, squashId, verdict, raw, date, iteration, line: r + 1, executed, executions: (prev?.executions || 0) + 1 };
+        // Garder la dernière exécution réelle
+        const better = !prev || (executed && !prev.executed) || (executed === prev.executed && (!prev.date || (!!date && date >= prev.date)));
+        best.set(key, better ? res : { ...prev, executions: res.executions });
+      }
+      const columns = Object.fromEntries(Object.entries(c).filter(([, i]) => i >= 0).map(([k, i]) => [k, hdr[i]]));
+      return { results: [...best.values()].map(({ executed, ...x }) => (void executed, x)), columns };
+    }
+  }
+  throw new Error('export de campagne Squash non reconnu : colonnes EXEC_STATUS et TC_REF / TC_NAME / TC_ID attendues (ou « columns » dans la configuration).');
+}
+
 module.exports = {
+  parseCampaignExport, squashVerdict, isoDate,
   parseRobotOutputFile, RobotOutputParser,
   parseRobot, parseRobotOutput, parseReport, parseTestTable, fetchSquash,
   normalizeVerdict, testIdOf, VERDICT_RANK, DEFAULT_TEST_ID, DEFAULT_VERDICT, SQUASH_STATUS

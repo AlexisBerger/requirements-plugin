@@ -182,10 +182,23 @@ function pdfTable(lines, isHeader, isRowStart) {
  * @param {{ pdfLines?: (file: string) => Promise<PdfLine[]>, isHeader?: (cells: string[]) => boolean, isRowStart?: (row: string[]) => boolean }} [opts]
  * @returns {Promise<Sheet[]>}
  */
+/**
+ * Texte d'un fichier CSV : UTF-8 (avec ou sans BOM), UTF-16 (BOM), sinon Windows-1252 / ISO-8859-1
+ * (exports Excel ou Squash TM sous Windows).
+ * @param {Buffer} buf
+ */
+function decodeText(buf) {
+  if (buf[0] === 0xff && buf[1] === 0xfe) return buf.subarray(2).toString('utf16le');
+  if (buf[0] === 0xfe && buf[1] === 0xff) return Buffer.from(buf.subarray(2)).swap16().toString('utf16le');
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(buf).replace(/^\ufeff/, ''); } catch {
+    try { return new TextDecoder('windows-1252').decode(buf); } catch { return buf.toString('latin1'); }
+  }
+}
+
 async function readTable(file, opts = {}) {
   const ext = path.extname(file).toLowerCase();
   if (ext === '.xlsx' || ext === '.xlsm') return readXlsx(await fs.promises.readFile(file));
-  if (ext === '.csv' || ext === '.tsv' || ext === '.txt') return readCsv(await fs.promises.readFile(file, 'utf8'));
+  if (ext === '.csv' || ext === '.tsv' || ext === '.txt') return readCsv(decodeText(await fs.promises.readFile(file)));
   if (ext === '.pdf') {
     if (!opts.pdfLines || !opts.isHeader || !opts.isRowStart) throw new Error('Lecture d\'un tableau PDF : paramètres manquants.');
     return pdfTable(await opts.pdfLines(file), opts.isHeader, opts.isRowStart);
@@ -194,4 +207,4 @@ async function readTable(file, opts = {}) {
   throw new Error(`Format de tableau non pris en charge : ${ext}`);
 }
 
-module.exports = { readTable, readXlsx, readCsv, pdfTable, colIndex };
+module.exports = { decodeText, readTable, readXlsx, readCsv, pdfTable, colIndex };

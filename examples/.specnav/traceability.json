@@ -58,6 +58,11 @@
         "files": "tracabilite/squash/*.xlsx",
         "source": "Squash TM (export)"
       }
+    ],
+    "campaigns": [
+      {
+        "files": "tracabilite/squash/EXPORT_CPG_*.csv"
+      }
     ]
   }
 }

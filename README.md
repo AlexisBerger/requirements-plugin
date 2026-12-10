@@ -208,6 +208,7 @@ Commande **Traçabilité : Créer la configuration** : génère le fichier à pa
     "robot": ["tests/**/*.robot"], "robotResults": ["resultats/**/output.xml"],
     "reports": [{ "files": "rapports/**/*.pdf" }],
     "tables": [{ "files": "squash/*.xlsx", "source": "Squash TM (export)" }],
+    "campaigns": [{ "files": "squash/EXPORT_CPG_*.csv" }],
     "squash": { "url": "https://squash.exemple.fr/squash", "projectName": "Navigation" }
   }
 }
@@ -226,6 +227,7 @@ Commande **Traçabilité : Créer la configuration** : génère le fichier à pa
 - **Tests** :
   - **Robot Framework** : exigences citées dans `[Documentation]` et `[Tags]` des cas de test (et `Force Tags` / `Test Tags`), verdicts lus dans `output.xml` (lu en flux : taille illimitée) ;
   - **Squash TM** : API REST (commande **Traçabilité : Définir le jeton Squash TM**, jeton stocké dans le trousseau de VS Code ; ou `username` + mot de passe) ou **export Excel** (`tables`) ;
+  - **exports d'exécution de campagne Squash TM** (`campaigns`, CSV *Exporter la campagne* simple / standard / complet, ou export personnalisé) : verdict de la **dernière exécution** de chaque cas de test (date d'exécution, toutes itérations et tous fichiers confondus ; un cas replanifié mais pas réexécuté garde son résultat précédent), rattaché aux tests par référence `TC_REF`, sinon par nom. Statuts Squash en anglais ou en français, fichiers UTF-8 ou Windows-1252 ;
   - **rapports PDF** : identifiant du test et verdict sur une même ligne (PASS/FAIL, OK/KO, Réussi/Échec, Bloqué, Non exécuté ; regex réglables `testPattern` / `verdictPattern`).
 
 ### Vues
@@ -255,7 +257,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 67 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
+- `npm test` : 68 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

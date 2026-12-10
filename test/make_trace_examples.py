@@ -176,6 +176,23 @@ for col, w in zip('ABCDEF', [18, 9, 10, 18, 40, 8]):
     ws.column_dimensions[col].width = w
 wb.save(os.path.join(T, 'matrices', 'Matrice_IHM_vs_SYS.xlsx'))
 
+# ---------------------------------------------------------------- Export d'exécution de campagne Squash TM (CSV « simple »)
+# Séparateur « ; », encodage Windows-1252 comme les exports Squash sous Windows. Deux itérations : la dernière
+# exécution de chaque cas de test fait foi (TC-002 repassé avec succès ; TC-010 replanifié mais pas réexécuté).
+hdr = ['IT_NUM', 'IT_NAME', 'TC_ID', 'TC_NAME', 'TC_REF', 'TC_WEIGHT', 'TEST_SUITE', '#_EXECUTIONS', '#_REQUIREMENTS', 'DATASET', 'EXEC_STATUS', 'EXEC_USER', 'EXEC_DATE', 'TC_NATURE', 'TC_TYPE', 'TC_STATUS']
+rows = [
+    ['1', 'Sprint 1', '101', 'Calcul de route', 'TC-001', 'HIGH', '', '1', '2', '', 'SUCCESS', 'jdupont', '01/12/2026 10:00', 'Fonctionnel', 'Recette', 'Approuvé'],
+    ['1', 'Sprint 1', '102', 'Guidage', 'TC-002', 'MEDIUM', '', '1', '1', '', 'FAILURE', 'jdupont', '02/12/2026 09:30', 'Fonctionnel', 'Recette', 'Approuvé'],
+    ['1', 'Sprint 1', '110', 'Stockage sécurisé de l\'historique', 'TC-010', 'HIGH', '', '1', '1', '', 'BLOCKED', 'mpetit', '02/12/2026 15:00', 'Sécurité', 'Recette', 'Approuvé'],
+    ['2', 'Sprint 2', '102', 'Guidage', 'TC-002', 'MEDIUM', '', '1', '1', '', 'SUCCESS', 'jdupont', '08/12/2026 11:20', 'Fonctionnel', 'Recette', 'Approuvé'],
+    ['2', 'Sprint 2', '110', 'Stockage sécurisé de l\'historique', 'TC-010', 'HIGH', '', '0', '1', '', 'READY', '', '', 'Sécurité', 'Recette', 'Approuvé'],
+    ['2', 'Sprint 2', '111', 'Routage longue distance', 'TC-011', 'LOW', '', '1', '2', '', 'SUCCESS', 'mpetit', '08/12/2026 14:05', 'Fonctionnel', 'Recette', 'Approuvé'],
+    ['2', 'Sprint 2', '120', 'Mise à jour des cartes', 'TC-020', 'LOW', '', '1', '0', '', 'FAILURE', 'mpetit', '09/12/2026 16:45', 'Fonctionnel', 'Recette', 'En cours'],
+]
+with open(os.path.join(T, 'squash', 'EXPORT_CPG_S_Navigation_10122026_101500.csv'), 'w', encoding='cp1252', newline='') as f:
+    for r in [hdr] + rows:
+        f.write(';'.join(r) + '\r\n')
+
 # ---------------------------------------------------------------- Configuration
 cfg = {
     "levels": [
@@ -192,7 +209,8 @@ cfg = {
         "robot": ["tracabilite/tests/**/*.robot"],
         "robotResults": ["tracabilite/resultats/**/output.xml"],
         "reports": [{"files": "tracabilite/rapports/**/*.pdf"}],
-        "tables": [{"files": "tracabilite/squash/*.xlsx", "source": "Squash TM (export)"}]
+        "tables": [{"files": "tracabilite/squash/*.xlsx", "source": "Squash TM (export)"}],
+        "campaigns": [{"files": "tracabilite/squash/EXPORT_CPG_*.csv"}]
     }
 }
 json.dump(cfg, open(os.path.join(ROOT, '.specnav', 'traceability.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=2)

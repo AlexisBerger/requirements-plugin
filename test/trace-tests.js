@@ -133,6 +133,49 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     } finally { fs.rmSync(big, { force: true }); }
   });
 
+  test('traçabilité : export CSV d\'exécution de campagne Squash TM', async () => {
+    const { parseCampaignExport, squashVerdict, isoDate } = require('../src/trace/tests');
+    const { decodeText } = require('../src/trace/tables');
+    // Exemple : Windows-1252, « ; », deux itérations
+    const file = path.join(TR, 'squash', 'EXPORT_CPG_S_Navigation_10122026_101500.csv');
+    const raw = fs.readFileSync(file);
+    assert.throws(() => new TextDecoder('utf-8', { fatal: true }).decode(raw), 'fichier de test en Windows-1252');
+    const sheets = await readTable(file);
+    assert.ok(sheets[0].rows.some(r => r.includes('Stockage sécurisé de l\'historique')), 'accents décodés');
+    const { results, columns } = parseCampaignExport(sheets, {}, testIdRe);
+    assert.deepStrictEqual([columns.ref, columns.verdict, columns.date, columns.tcId], ['TC_REF', 'EXEC_STATUS', 'EXEC_DATE', 'TC_ID']);
+    assert.deepStrictEqual(results.map(r => `${r.id}=${r.verdict}@${r.iteration}#${r.executions}`),
+      ['TC-001=PASS@1 Sprint 1#1', 'TC-002=PASS@2 Sprint 2#2', 'TC-010=BLOCKED@1 Sprint 1#2', 'TC-011=PASS@2 Sprint 2#1', 'TC-020=FAIL@2 Sprint 2#1']);
+    assert.strictEqual(results[1].date, '2026-12-08T11:20:00');
+    // Export complet (une ligne par pas), statuts en français, sans référence, BOM UTF-8
+    const full = '﻿IT_NUM;IT_NAME;TC_ID;TC_NAME;TC_REF;EXEC_STATUS;EXEC_DATE;STEP_NUM;EXEC_STEP_STATUS\n' +
+      '1;It 1;7;TC-030 Connexion;;Échec;2026-11-02 10:00:00;1;Succès\n1;It 1;7;TC-030 Connexion;;Échec;2026-11-02 10:00:00;2;Échec\n' +
+      '2;It 2;7;TC-030 Connexion;;Succès;2026-11-20 09:00:00;1;Succès\n2;It 2;8;Déconnexion;;À exécuter;;1;\n';
+    const r2 = parseCampaignExport(await (async () => require('../src/trace/tables').readCsv(decodeText(Buffer.from(full, 'utf8'))))(), {}, testIdRe).results;
+    assert.deepStrictEqual(r2.map(r => `${r.id}=${r.verdict}#${r.executions}`), ['TC-030=PASS#2', 'Déconnexion=NOT_RUN#1']);
+    // Export personnalisé (« TC - Reference », « EXEC - Status »)
+    const custom = [{ name: 'F', rows: [['CPG - Name', 'TC - Reference', 'TC - Name', 'EXEC - Status', 'EXEC - Execution date'], ['C', 'TC-040', 'X', 'Blocked', '03/12/2026']] }];
+    assert.deepStrictEqual(parseCampaignExport(custom, {}, testIdRe).results.map(r => `${r.id}=${r.verdict}`), ['TC-040=BLOCKED']);
+    assert.throws(() => parseCampaignExport([{ name: 'F', rows: [['A', 'B'], ['1', '2']] }], {}, testIdRe), /EXEC_STATUS/);
+    for (const [k, v] of Object.entries({ SUCCESS: 'PASS', FAILURE: 'FAIL', BLOCKED: 'BLOCKED', READY: 'NOT_RUN', UNTESTABLE: 'NA', 'Non testable': 'NA', 'En cours': 'NOT_RUN', Arbitré: 'NA', Bloqué: 'BLOCKED' })) assert.strictEqual(squashVerdict(k), v, k);
+    assert.strictEqual(isoDate('5/1/2026 8:05'), '2026-01-05T08:05:00');
+    // Chargement : rattaché par référence, dernière exécution toutes sources « Campagne » confondues
+    const cfg = { levels: [], tests: { robot: [], campaigns: [{ files: 'squash/*.csv' }] } };
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'specnav-cpg-'));
+    fs.mkdirSync(path.join(tmp, 'squash'));
+    fs.copyFileSync(file, path.join(tmp, 'squash', 'a.csv'));
+    fs.writeFileSync(path.join(tmp, 'squash', 'b.csv'), 'TC_REF;TC_NAME;EXEC_STATUS;EXEC_DATE\nTC-002;Guidage;FAILURE;09/12/2026 08:00\n');
+    try {
+      const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
+      const src = await loadSources(/** @type {any} */ (cfg), { root: tmp, idRe, findFiles: async g => walk(tmp).filter(f => g.some(x => matchesGlob(x, path.relative(tmp, f).split(path.sep).join('/')))), pdfLines: async () => [], pdfText: async () => '' });
+      assert.deepStrictEqual(src.errors, []);
+      const m = new SpecModel(); m.options = { ...DEFAULT_OPTIONS }; m.rebuild();
+      const r = buildTraceability({ model: m, levels: [], matrices: [], tests: src.tests });
+      assert.strictEqual(r.tests.find(t => t.id === 'TC-002').verdict, 'FAIL', 'b.csv (09/12) plus récent que a.csv (08/12)');
+      assert.strictEqual(r.tests.find(t => t.id === 'TC-001').verdict, 'PASS');
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  });
+
   test('traçabilité : rapport de test PDF (identifiant + verdict)', () => {
     const tp = /\b(?<id>[A-Za-z][A-Za-z0-9]*(?:[-_.][A-Za-z0-9]+)*[-_.]\d+)\b/, vp = new RegExp(DEFAULT_VERDICT, 'i');
     const r = parseReport('Rapport\nTC-001  Calcul de route  OK\nTC-002 Guidage .... KO\nTC-003 : Réussi\nTC-004 Écran : Échec\nTC-005 Bloqué\nTC-777 sans verdict (Okapi)\nRésumé : 3 tests', { testPattern: tp, verdictPattern: vp, file: 'r.pdf' });
@@ -191,7 +234,7 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
       pdfText: f => extractText(f, { vendorDir: VENDOR, pdfEngine: 'pdfjs' })
     });
     assert.deepStrictEqual(src.errors, []);
-    assert.deepStrictEqual(src.tests.map(t => `${t.id}:${t.results.map(r => r.verdict).join('+')}`), ['TC-001:PASS+PASS', 'TC-002:FAIL+FAIL', 'TC-003:PASS', 'TC-004:', 'TC-010:BLOCKED', 'TC-011:PASS']);
+    assert.deepStrictEqual(src.tests.map(t => `${t.id}:${t.results.map(r => r.verdict).join('+')}`), ['TC-001:PASS+PASS+PASS', 'TC-002:FAIL+PASS+FAIL', 'TC-003:PASS', 'TC-004:', 'TC-010:BLOCKED+BLOCKED', 'TC-011:PASS+PASS', 'TC-020:FAIL']);
     const r = buildTraceability({ model: m, levels: cfg.levels, matrices: src.matrices, tests: src.tests });
     TRACE = r;
     assert.deepStrictEqual(r.levels.map(l => `${l.name}:${l.docs.map(d => d.name).join(',')}`), ['Système:SYS_Spec_v1.0.docx', 'Logiciel:SRS_IHM_v1.0.docx,SRS_Navigation_v2.0.docx', 'Conception:SDD_Navigation_v1.0.pdf']);
@@ -420,7 +463,7 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.deepStrictEqual(cov.getChildren(testsOf).map(n => trace.result.tests.find(t => t.key === n.key).id).sort(), ['TC-001', 'TC-011']);
     // Tests par source
     const sources = cov.getChildren(top[3]).map(n => cov.getTreeItem(n).label);
-    assert.deepStrictEqual(sources, ['Robot Framework', 'Squash TM (export)']);
+    assert.deepStrictEqual(sources, ['Campagne Squash (sans définition)', 'Robot Framework', 'Squash TM (export)']);
     // Incohérences
     const issues = vs.__state.treeViews.find(t => t.id === 'specNav.traceIssues');
     assert.ok(issues.badge && issues.badge.value === trace.result.issues.length, 'badge du nombre d\'incohérences');
@@ -501,7 +544,7 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     await new Promise(r => setTimeout(r, 10));
     assert.deepStrictEqual(panel.posted.filter(m => m.type === 'filterResult').pop().uids.map(u => trace.index.model.byUid.get(u).id), ['SRS-NAV-005']);
     assert.strictEqual(data.levels.length, 3);
-    assert.strictEqual(data.testsCount, 6);
+    assert.strictEqual(data.testsCount, 7);
     // Filtre évalué par l'extension
     panel.receive({ type: 'filter', expr: 'Statut matrice = PC' });
     await new Promise(r => setTimeout(r, 10));
@@ -544,6 +587,7 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
       assert.deepStrictEqual(cfg.tests.robotResults, ['**/output*.xml']);
       assert.deepStrictEqual(cfg.tests.reports.map(r => r.files), ['tracabilite/rapports/Rapport_essais_C3.pdf']);
       assert.deepStrictEqual(cfg.tests.tables.map(r => r.files), ['tracabilite/squash/export_squash_navigation.xlsx']);
+      assert.deepStrictEqual(cfg.tests.campaigns, [{ files: 'tracabilite/squash/EXPORT_CPG_*.csv' }]);
       await waitTrace(ext.trace);
     } finally {
       delete vs.__state.config['specNav.traceability.configFile'];

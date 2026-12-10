@@ -89,7 +89,7 @@ class TraceIndex {
     const c = this.config;
     if (!c) return { all: [], nonSpec: [] };
     const t = c.tests || {};
-    const nonSpec = [...(c.matrices || []).map(m => m.file), ...(t.reports || []).map(r => r.files), ...(t.tables || []).map(r => r.files)];
+    const nonSpec = [...(c.matrices || []).map(m => m.file), ...(t.reports || []).map(r => r.files), ...(t.tables || []).map(r => r.files), ...(t.campaigns || []).map(r => r.files)];
     return { all: [...nonSpec, ...(t.robot || []), ...(t.robotResults || [])], nonSpec };
   }
 

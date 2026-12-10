@@ -210,7 +210,8 @@ function buildTraceability(input) {
     /** @type {Map<string, import('./tests').Result>} */ const lastBySource = new Map();
     for (const r of t.results) {
       const p = lastBySource.get(r.source);
-      if (!p || (r.date && p.date && r.date >= p.date) || (!r.date || !p.date)) lastBySource.set(r.source, r);
+      // Le plus récent (date) ; un résultat daté l'emporte sur un résultat sans date ; sinon le dernier lu
+      if (!p || (r.date && p.date ? r.date >= p.date : !!r.date || !p.date)) lastBySource.set(r.source, r);
     }
     const kept = [...lastBySource.values()];
     const verdict = kept.length ? kept.reduce((a, b) => (VERDICT_RANK[b.verdict] > VERDICT_RANK[a.verdict] ? b : a)).verdict : null;

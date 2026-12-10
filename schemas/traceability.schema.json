@@ -291,6 +291,63 @@
               "default": 200
             }
           }
+        },
+        "campaigns": {
+          "type": "array",
+          "description": "Exports CSV d'exécution de campagne Squash TM (Campagne → Exporter : simple, standard ou complet ; ou export personnalisé) : verdict de la dernière exécution de chaque cas de test, rattaché aux tests par référence (TC_REF), sinon par nom. L'export ne contient pas les exigences : elles viennent des autres sources (Robot, export des cas de test, API).",
+          "items": {
+            "type": "object",
+            "required": [
+              "files"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "files": {
+                "type": "string",
+                "description": "Motif glob des exports (ex. « squash/EXPORT_CPG_*.csv »)."
+              },
+              "sheet": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string",
+                "description": "Nom affiché de la source (défaut « Campagne Squash »)."
+              },
+              "columns": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Colonnes, si les en-têtes diffèrent de l'export Squash.",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Référence du cas de test (défaut TC_REF)."
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "Nom (défaut TC_NAME)."
+                  },
+                  "tcId": {
+                    "type": "string",
+                    "description": "Identifiant Squash (défaut TC_ID)."
+                  },
+                  "verdict": {
+                    "type": "string",
+                    "description": "Statut d'exécution (défaut EXEC_STATUS)."
+                  },
+                  "date": {
+                    "type": "string",
+                    "description": "Date d'exécution (défaut EXEC_DATE)."
+                  },
+                  "iteration": {
+                    "type": "string"
+                  },
+                  "dataset": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },

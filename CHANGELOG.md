@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.15.0
+- Traçabilité : **exports CSV d'exécution de campagne Squash TM** comme rapports de test (`tests.campaigns`) — exports simple, standard, complet (une ligne par pas, regroupée) ou personnalisé. Verdict de la dernière exécution de chaque cas de test (date, toutes itérations et tous fichiers confondus), rattaché par `TC_REF`, sinon par nom ; statuts anglais (`SUCCESS`, `FAILURE`, `BLOCKED`, `READY`, `UNTESTABLE`…) ou français.
+- Tableaux CSV : encodage détecté (UTF-8, UTF-16, sinon Windows-1252).
+- Verdict d'une source : un résultat daté l'emporte sur un résultat sans date.
+- Création de la configuration : détection des exports `EXPORT_CPG_*`.
+
 ## 1.14.0
 - Attributs : la clé peut contenir des parenthèses et `& # +` (`Product Option(s): …`, `Allocation (SW): …`, `R&D Owner: …`). Avant, la ligne était rattachée au texte ou à l'attribut précédent, et l'attribut était invisible pour les filtres (dont le filtre d'applicabilité).
 - Un paramètre `attributePattern` resté à l'ancienne valeur par défaut (recopiée dans settings.json ou dans une règle `fileOverrides`) est remplacé automatiquement par la nouvelle.

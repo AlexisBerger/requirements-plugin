@@ -164,7 +164,10 @@ async function scaffold(trace, index) {
   const robot = (await find('**/*.robot')).length ? ['**/*.robot'] : [];
   const outputs = (await find('**/output*.xml')).length ? ['**/output*.xml'] : [];
   const reports = sheets.filter(f => /\.pdf$/i.test(f) && /rapport|report|r[ée]sultat|essai|pv[_ -]/i.test(path.basename(f))).map(files => ({ files }));
-  const tables = sheets.filter(f => /\.(xlsx|xlsm|csv)$/i.test(f) && /squash|cas[_ -]?de[_ -]?test|test[_ -]?cases?/i.test(path.basename(f))).map(files => ({ files, source: 'Squash TM (export)' }));
+  const isCampaign = (/** @type {string} */ f) => /^EXPORT_CPG_|campagne|campaign/i.test(path.basename(f));
+  const tables = sheets.filter(f => /\.(xlsx|xlsm|csv)$/i.test(f) && !isCampaign(f) && /squash|cas[_ -]?de[_ -]?test|test[_ -]?cases?/i.test(path.basename(f))).map(files => ({ files, source: 'Squash TM (export)' }));
+  // Exports d'exécution de campagne Squash (EXPORT_CPG_<format>_<campagne>_<date>_<heure>.csv) : un motif par dossier
+  const campaigns = [...new Set(sheets.filter(f => /\.(csv|xlsx)$/i.test(f) && isCampaign(f)).map(f => (path.posix.dirname(f) === '.' ? '' : path.posix.dirname(f) + '/') + (/^EXPORT_CPG_/i.test(path.basename(f)) ? 'EXPORT_CPG_*' + path.extname(f) : path.basename(f))))].map(files => ({ files }));
   // Attribut d'applicabilité : premier attribut des exigences dont le nom évoque l'applicabilité
   const applicabilityKey = specs.flatMap(sp => sp.requirements.flatMap(r => r.attributes.map(a => a.key))).find(k => /applicab/i.test(k)) || '';
   return {
@@ -173,7 +176,7 @@ async function scaffold(trace, index) {
     matrices,
     tests: {
       name: 'Tests',
-      robot, robotResults: outputs, reports, tables,
+      robot, robotResults: outputs, reports, tables, campaigns,
       squash: { enabled: false, url: 'https://squash.exemple.fr/squash', projectName: 'Mon projet' }
     }
   };

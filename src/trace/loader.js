@@ -15,6 +15,7 @@
  *     robot?: string[], robotResults?: string[],
  *     reports?: { files: string, testPattern?: string, verdictPattern?: string }[],
  *     tables?: { files: string, sheet?: string, columns?: Record<string, string>, source?: string }[],
+ *     campaigns?: { files: string, sheet?: string, columns?: Record<string, string>, source?: string }[],
  *     squash?: { url: string, projectId?: number, projectName?: string, iterations?: number[], username?: string, enabled?: boolean }
  *   },
  *   checkVersions?: boolean
@@ -24,6 +25,7 @@
 const fs = require('fs');
 const path = require('path');
 const { readTable } = require('./tables');
+const { fold } = require('../core/attrFilter');
 const { parseMatrix, pdfMatrixPredicates } = require('./matrix');
 const T = require('./tests');
 
@@ -124,6 +126,25 @@ async function loadSources(cfg, env) {
     tests.push(...env.squash.tests.map(x => ({ ...x, reqs: [...x.reqs], results: [...x.results] })));
     errors.push(...env.squash.warnings);
     if (env.squash.error) errors.push(env.squash.error);
+  }
+  // Exports d'exécution de campagne Squash TM : verdicts rattachés aux tests (référence, sinon nom)
+  const nameKey = (/** @type {string} */ n) => fold(n).replace(/[\s_]+/g, ' ').trim();
+  for (const cp of t.campaigns || []) {
+    for (const file of await env.findFiles([cp.files])) {
+      try {
+        const { results } = await cache.get(file, 'campaign:' + JSON.stringify([cp.sheet, cp.columns]), async () =>
+          T.parseCampaignExport(await readTable(file), { columns: cp.columns, sheet: cp.sheet }, testIdRe));
+        const label = cp.source || 'Campagne Squash';
+        for (const f of results) {
+          // Une seule source pour tous les exports de campagne : la dernière exécution (date) l'emporte
+          const res = { verdict: f.verdict, raw: `${f.raw}${f.iteration ? ` — itération ${f.iteration}` : ''}${f.date ? ` — ${f.date.replace('T', ' ')}` : ''} — ${rel(file)}`, source: label, file, line: f.line, date: f.date };
+          let targets = tests.filter(x => x.id === f.id || (!!f.ref && x.id === f.ref));
+          if (!targets.length && f.name) targets = tests.filter(x => nameKey(x.name) === nameKey(f.name) || x.id === T.testIdOf(f.name, testIdRe));
+          if (targets.length) for (const tc of targets) tc.results.push(res);
+          else tests.push({ key: `campaign:${file}#${f.squashId || f.id}`, id: f.id, name: f.name || f.id, source: `${label} (sans définition)`, file, line: f.line - 1, reqs: [], results: [res] });
+        }
+      } catch (e) { errors.push(`${rel(file)} : ${/** @type {Error} */ (e).message}`); }
+    }
   }
   // Rapports PDF : verdicts rattachés aux tests par identifiant
   for (const rp of t.reports || []) {
