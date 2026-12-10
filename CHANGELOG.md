@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.19.0
+- Traçabilité : quand **aucune matrice n'est déclarée** entre un document et un document enfant, la compliance découle de la traçabilité définie dans le document enfant — exigence citée dans sa version courante → **C** (« traçabilité » dans le tableau, « par traçabilité » dans l'arbre) au lieu de « Liée ». Citée seulement dans une version obsolète : « Liée » avec avertissement. Une matrice déclarée pour ce couple de documents reste prioritaire. Option `complianceWithoutMatrix: false` pour l'ancien comportement.
+
 ## 1.18.0
 - Extraction : **pages à ignorer** (`specNav.extraction.ignorePages`, ou `ignorePages` par document dans `fileOverrides`) — `1`, `1-3`, `-1` (dernière), `-2--1`, `40-`… PDF : pages réelles (la détection des en-têtes / pieds de page porte sur les pages restantes) ; Word : pagination enregistrée par Word, sinon sauts de page explicites ; texte : sauts de page. Pages retirées indiquées dans le journal.
 

@@ -337,7 +337,7 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     const a2 = [...r.reqs.values()].find(q => q.id === 'A-002');
     assert.strictEqual(a2.applicable, false);
     assert.ok(!r.issues.some(i => i.type === 'uncovered' && /A-002/.test(i.message)), 'non applicable : pas besoin de couverture');
-    assert.strictEqual([...r.reqs.values()].find(q => q.id === 'A-001').status, 'LINK');
+    assert.strictEqual([...r.reqs.values()].find(q => q.id === 'A-001').status, 'C', 'pas de matrice : compliance par traçabilité');
     // L'applicabilité par défaut vaut pour tous les niveaux : B-001 (sans Lot) n'a pas à être testée
     assert.strictEqual([...r.reqs.values()].find(q => q.id === 'B-001').applicable, false);
     assert.ok(!r.issues.some(i => i.type === 'untested'));
@@ -394,7 +394,7 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     // Sans aucune information : un seul document enfant suffit
     const r2 = buildTraceability({ model: m, levels: [{ name: 'Système', documents: ['SYS_*.docx'] }, { name: 'Sous-système', documents: ['SSS_*.docx'] }], matrices: [], tests: [] });
     const p1 = [...r2.reqs.values()].find(q => q.id === 'P-001');
-    assert.deepStrictEqual([p1.status, p1.targets.map(t => t.applicable).join()], ['LINK', ',']);
+    assert.deepStrictEqual([p1.status, p1.targets.map(t => t.applicable).join()], ['C', ',']);
     assert.ok(!p1.issues.some(i => i.type === 'uncovered'));
   });
 
@@ -412,7 +412,7 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     const r = buildTraceability({ model: m, levels: [{ name: 'Système', documents: ['SYS_*.docx'] }, { name: 'Logiciel', documents: ['SRS_*.docx'] }], matrices: [], tests: [] });
     const get = (id, doc) => [...r.reqs.values()].find(q => q.id === id && q.docName === doc);
     assert.deepStrictEqual(get('P-001', 'SYS_v1.docx').children.map(c => m.byUid.get(c.uid).id).sort(), ['C-001', 'C-002']);
-    assert.strictEqual(get('P-001', 'SYS_v1.docx').status, 'LINK');
+    assert.strictEqual(get('P-001', 'SYS_v1.docx').status, 'C');
     assert.ok(r.issues.some(i => i.type === 'duplicate-id' && /P-001 est défini à la fois dans SYS_v1\.docx/.test(i.message)));
     // Sens inverse : exigences parents
     assert.deepStrictEqual(get('C-001', 'SRS_v1.docx').parents.map(c => `${c.id}:${c.stale}`), ['P-001:false', 'P-002:false']);
@@ -557,6 +557,32 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
       ext.index.applyOptions(true);
       await ext.index.refresh({ force: true });
     }
+  });
+
+  test('traçabilité : compliance par la traçabilité quand aucune matrice n\'est déclarée', () => {
+    const m = new SpecModel();
+    m.options = { ...DEFAULT_OPTIONS };
+    m.setSpec('p', { name: 'SYS_v1.docx', path: '/x/SYS_v1.docx', text: ['[P-001/2] (Un)\nT.\n[ReqEnd]', '[P-002/2] (Deux)\nT.\n[ReqEnd]', '[P-003/1] (Trois)\nT.\n[ReqEnd]', '[P-004/1] (Quatre)\nT.\n[ReqEnd]'].join('\n') });
+    m.setSpec('a', { name: 'SRS_Bord_v1.docx', path: '/x/SRS_Bord_v1.docx', text: '[B-001/1] (B1)\nCouvre P-001/2 et P-003.\n[ReqEnd]\n[B-002/1] (B2)\nCouvre P-002/1.\n[ReqEnd]' });
+    m.setSpec('b', { name: 'SRS_Sol_v1.docx', path: '/x/SRS_Sol_v1.docx', text: '[S-001/1] (S1)\nCouvre P-001 et P-004.\n[ReqEnd]' });
+    m.rebuild();
+    const levels = [{ name: 'Système', documents: ['SYS_*.docx'] }, { name: 'Logiciel', documents: ['SRS_*.docx'] }];
+    const tg = (r, id) => { const q = [...r.reqs.values()].find(x => x.id === id); return `${q.status}|` + q.targets.map(t => `${t.docName.slice(4, 7)}=${t.status}:${t.source}`).join(' '); };
+    // Aucune matrice : citée (version courante) → C par traçabilité ; citée sur une version obsolète → lien
+    const r = buildTraceability({ model: m, levels, matrices: [], tests: [] });
+    assert.strictEqual(tg(r, 'P-001'), 'C|Bor=C:trace Sol=C:trace');
+    assert.strictEqual(tg(r, 'P-002'), 'LINK|Bor=LINK:trace Sol=NONE:matrix');
+    assert.ok([...r.reqs.values()].find(x => x.id === 'P-002').issues.some(i => i.type === 'stale-coverage'));
+    assert.strictEqual(tg(r, 'P-003'), 'C|Bor=C:trace Sol=NONE:matrix', 'version non citée : pas de version à contrôler');
+    // Matrice déclarée vers SRS_Sol seulement : Sol suit la matrice, Bord reste par traçabilité
+    const matrix = { entries: [{ parentId: 'P-001', status: 'PC', rawStatus: 'PC', childIds: [], extra: {}, row: 2, sheet: 'F' }], columns: {}, warnings: [] };
+    const r2 = buildTraceability({ model: m, levels, matrices: [{ file: 'm.xlsx', name: 'm.xlsx', parent: 'SYS_*.docx', child: 'SRS_Sol*.docx', matrix: /** @type {any} */ (matrix) }], tests: [] });
+    assert.strictEqual(tg(r2, 'P-001'), 'PC|Bor=C:trace Sol=PC:matrix', 'la matrice rend P-001 applicable à Sol : le moins bon l\'emporte');
+    assert.strictEqual(tg(r2, 'P-004'), 'LINK|Bor=NONE:matrix Sol=LINK:matrix', 'matrice déclarée mais exigence absente : simple lien');
+    assert.ok([...r2.reqs.values()].find(x => x.id === 'P-004').issues.some(i => i.type === 'matrix-missing'));
+    // Option désactivée : simple lien
+    const r3 = buildTraceability({ model: m, levels, matrices: [], tests: [], complianceWithoutMatrix: false });
+    assert.strictEqual(tg(r3, 'P-001'), 'LINK|Bor=LINK:matrix Sol=LINK:matrix');
   });
 
   // ----------------------------------------------------------------- vues dans VS Code (simulé)

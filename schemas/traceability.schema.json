@@ -368,6 +368,11 @@
     "applicabilityAttribute": {
       "type": "string",
       "description": "Attribut d'applicabilité par défaut pour tous les niveaux (voir levels[].applicabilityAttribute)."
+    },
+    "complianceWithoutMatrix": {
+      "type": "boolean",
+      "default": true,
+      "description": "Sans matrice de compliance déclarée entre un document et un document enfant, la compliance découle de la traçabilité définie dans le document enfant : une exigence citée (version courante) par une exigence enfant est conforme (C). false : simple lien (« Liée »)."
     }
   }
 }

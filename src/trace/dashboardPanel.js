@@ -67,7 +67,7 @@ class TraceDashboard {
         parents: (info.parents || []).map((/** @type {any} */ c) => { const x = model.byUid.get(c.uid); return { uid: c.uid, id: x?.id, version: x?.version, doc: path.basename(model.specs.get(/** @type {string} */ (x?.specKey))?.name || ''), level: r.levels[c.level]?.name, skip: c.skip, via: c.via, stale: c.stale, citedVersion: c.citedVersion, status: c.status, applicable: c.applicable }; }),
         children: info.children.map((/** @type {any} */ c) => { const x = model.byUid.get(c.uid); return { uid: c.uid, id: x?.id, version: x?.version, level: r.levels[c.level]?.name, skip: c.skip, via: c.via, stale: c.stale, citedVersion: c.citedVersion }; }),
         tests: info.tests.map((/** @type {any} */ t) => ({ key: t.key, id: t.id, name: t.name, verdict: t.verdict, status: t.status, stale: t.stale, citedVersion: t.citedVersion, source: t.source })),
-        targets: (info.targets || []).map((/** @type {any} */ t) => ({ doc: t.doc, name: path.basename(t.docName), applicable: t.applicable, by: t.by, status: t.status })),
+        targets: (info.targets || []).map((/** @type {any} */ t) => ({ doc: t.doc, name: path.basename(t.docName), applicable: t.applicable, by: t.by, status: t.status, source: t.source })),
         applicability: info.applicability,
         issues: info.issues.map((/** @type {any} */ i) => ({ message: i.message, severity: i.severity, type: i.type })),
         attributes: q.attributes.map(a => [a.key, a.value])

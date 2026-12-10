@@ -196,7 +196,7 @@ class CoverageTreeProvider {
         md.appendMarkdown(`${info.isLeaf ? 'Tests' : 'Couverture'} : **${LABELS[st] || st}**${info.applicable ? '' : ' — *non applicable*'}\n\n`);
         if (info.parents?.length) md.appendMarkdown(`Exigences parents : ${info.parents.map((/** @type {any} */ c) => c.id + (c.skip ? ` (${r.levels[c.level]?.name}, trace directe)` : '') + (c.stale ? ` (cite v${c.citedVersion})` : '')).join(', ')}\n\n`);
         if (info.applicability) md.appendMarkdown(`Applicabilité : ${info.applicability.replace(/[\\`*_{}[\]()#+!|<>]/g, '\\$&')}\n\n`);
-        for (const t of info.targets || []) md.appendMarkdown(`- → ${path.basename(t.docName)} : **${t.applicable === false ? 'non applicable' : SHORT[t.status] || t.status}**${t.by ? ` *(${t.by.replace(/[\\`*_{}[\]()#+!|<>]/g, '\\$&')})*` : ''}\n`);
+        for (const t of info.targets || []) md.appendMarkdown(`- → ${path.basename(t.docName)} : **${t.applicable === false ? 'non applicable' : SHORT[t.status] || t.status}**${t.source === 'trace' && t.applicable !== false ? ' — par traçabilité (pas de matrice)' : ''}${t.by ? ` *(${t.by.replace(/[\\`*_{}[\]()#+!|<>]/g, '\\$&')})*` : ''}\n`);
         if (info.targets?.length) md.appendMarkdown('\n');
         for (const is of info.issues) md.appendMarkdown(`- $(warning) ${is.message.replace(/[\\`*_{}[\]()#+!|<>]/g, '\\$&')}\n`);
         md.supportThemeIcons = true;
@@ -220,7 +220,7 @@ class CoverageTreeProvider {
         const it = new vscode.TreeItem(`→ ${path.basename(t.docName)}`, t.rows.length || t.kids.length ? C.Collapsed : C.None);
         it.id = 'ttg:' + n.p + ':' + t.doc;
         it.iconPath = icon(t.status);
-        it.description = [t.applicable === false ? 'non applicable' : SHORT[t.status] || t.status, t.applicable === true ? 'applicable' : '', t.by].filter(Boolean).join(' · ');
+        it.description = [t.applicable === false ? 'non applicable' : SHORT[t.status] || t.status, t.source === 'trace' && t.applicable !== false ? 'par traçabilité (pas de matrice)' : '', t.applicable === true ? 'applicable' : '', t.by].filter(Boolean).join(' · ');
         it.tooltip = `${t.docName}\n${t.applicable === false ? 'Non applicable' : t.applicable ? 'Applicable' : 'Applicabilité non précisée'}${t.by ? ` (${t.by})` : ''}\nStatut : ${LABELS[t.status] || t.status}`;
         return it;
       }

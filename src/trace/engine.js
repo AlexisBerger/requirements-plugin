@@ -15,7 +15,9 @@
  *     d'autres documents de la même matrice → non applicable à ce document. Un autre statut → applicable.
  *   La matrice l'emporte sur l'attribut ; un désaccord est signalé.
  * Statut d'une cible : NA (non applicable), C, PC, NC, TR (matrice ; le meilleur si plusieurs lignes),
- * LINK (citée sans statut déclaré), NONE (non couverte).
+ * LINK (citée sans statut déclaré), NONE (non couverte). Sans matrice déclarée entre le document et ce document
+ * enfant (option complianceWithoutMatrix, active par défaut), la compliance découle de la traçabilité de l'enfant :
+ * C si une exigence enfant cite la version courante (source « trace »).
  * Statut de l'exigence : le plus défavorable des cibles où elle est applicable ; si l'applicabilité n'est connue
  * pour aucune cible, le meilleur des cibles (un seul document enfant suffit). NA si non applicable à toutes.
  * Statut de test (dernier niveau, et pour toute exigence citée par des tests) :
@@ -111,7 +113,7 @@ const ISSUE_TYPES = {
 /**
  * @param {{
  *   model: import('../core/model').SpecModel,
- *   levels: LevelConfig[], applicability?: string, applicabilityAttribute?: string,
+ *   levels: LevelConfig[], applicability?: string, applicabilityAttribute?: string, complianceWithoutMatrix?: boolean,
  *   matrices: MatrixInput[], tests: TestCase[], testsName?: string,
  *   checkVersions?: boolean
  * }} input
@@ -119,6 +121,8 @@ const ISSUE_TYPES = {
 function buildTraceability(input) {
   const { model } = input;
   const checkVersions = input.checkVersions !== false;
+  // Sans matrice entre un document et un document enfant, la compliance découle de la traçabilité de l'enfant
+  const traceCompliance = input.complianceWithoutMatrix !== false;
   /** @type {Issue[]} */ const issues = [];
   const specs = [...model.specs.values()].filter(s => !s.error);
 
@@ -339,11 +343,18 @@ function buildTraceability(input) {
                 ? `${who} est applicable à ${d.name} (${attr?.key} = ${attr?.raw}) mais la matrice la déclare non applicable (${matrixBy}).`
                 : `${who} n'est pas applicable à ${d.name} (${attr?.key} = ${attr?.raw}) mais la matrice la déclare ${matrixBy}.` });
           }
-          let status;
+          // Une matrice déclarée couvre-t-elle ce couple document parent → document enfant ?
+          const hasMatrix = docMatrices.some(m => (m.childDocs.length || m.childConfigured ? m.childDocs : nextDocs).some(x => x.key === d.key));
+          let status, source = 'matrix';
           if (applicable === false) status = 'NA';
           else if (declared.length) status = declared.map(x => /** @type {string} */ (x.status)).reduce((a, b) => (RANK[b] > RANK[a] ? b : a));
+          else if (kids.length && !hasMatrix && traceCompliance) {
+            // Pas de matrice : conforme si une exigence enfant cite la version courante (sinon simple lien, signalé obsolète)
+            source = 'trace';
+            status = kids.some(k => !children.get(k.uid)?.stale) ? 'C' : 'LINK';
+          }
           else status = kids.length ? 'LINK' : 'NONE';
-          return { doc: d.key, docName: d.name, applicable, by, status, kids: kids.map(k => k.uid), rows: rows.map(x => matrixLinks.indexOf(x)) };
+          return { doc: d.key, docName: d.name, applicable, by, status, source, hasMatrix, kids: kids.map(k => k.uid), rows: rows.map(x => matrixLinks.indexOf(x)) };
         });
         const required = targets.filter(t => t.applicable === true);
         const unknown = targets.filter(t => t.applicable === null);

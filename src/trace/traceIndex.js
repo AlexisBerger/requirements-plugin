@@ -167,7 +167,7 @@ class TraceIndex {
       this.errors = src.errors;
       for (const e of src.errors) this.log.appendLine(`[traçabilité] ${e}`);
       this.result = buildTraceability({
-        model: this.index.model, levels: cfg.levels, applicability: cfg.applicability, applicabilityAttribute: cfg.applicabilityAttribute,
+        model: this.index.model, levels: cfg.levels, applicability: cfg.applicability, applicabilityAttribute: cfg.applicabilityAttribute, complianceWithoutMatrix: cfg.complianceWithoutMatrix,
         matrices: src.matrices, tests: src.tests, testsName: cfg.tests?.name || 'Tests', checkVersions: cfg.checkVersions
       });
       for (const e of src.errors) this.result.issues.push({ type: 'config', severity: 'warning', message: e });
