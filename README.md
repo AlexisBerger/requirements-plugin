@@ -124,6 +124,11 @@ Autres options utiles :
 - `requirement.allowImplicitEnd` : un `[ReqEnd]` oublié est toléré (avertissement) au lieu d'absorber l'exigence suivante.
 - `extraction.ignoreHeadersFooters` (**activé par défaut**) : retire les en-têtes et pieds de page des PDF, pour qu'ils ne s'insèrent pas au milieu d'une exigence coupée par un saut de page. Une ligne est retirée si elle se trouve dans le haut ou le bas de la page (15 %) et revient **à la même hauteur** sur au moins un quart des pages (chiffres ignorés : numéros de page, dates) ; les numéros de page seuls sont toujours retirés. La position réelle sur la page est utilisée : l'ordre du texte dans le PDF, les en-têtes de plusieurs lignes et les pieds de page différents sur les pages paires / impaires ne posent pas de problème. Un texte qui apparaît aussi dans le corps d'une page n'est jamais retiré, ni les marqueurs d'exigence. Les en-têtes / pieds de page Word, stockés à part, ne sont jamais lus.
 - `extraction.headerMarginMm` / `extraction.footerMarginMm` : si un en-tête résiste à la détection (texte différent à chaque page, par exemple le titre du chapitre), indiquez la hauteur de la zone en mm : tout ce qui s'y trouve est ignoré. Réglable aussi par fichier dans `fileOverrides` (avec `ignoreHeadersFooters`).
+- `extraction.ignorePages` : **pages à ignorer** (page de garde, sommaire, annexes) : `1`, `1-3, -1` (trois premières et dernière), `-2--1` (deux dernières), `40-` (de la 40e à la fin) ; un nombre négatif compte depuis la fin. Le plus souvent défini **par document** dans `fileOverrides` :
+  ```json
+  "specNav.requirement.fileOverrides": [{ "files": "SYS_*.docx", "ignorePages": "1-2, -1" }]
+  ```
+  PDF : pages réelles. Word : pagination enregistrée par Word au dernier enregistrement du document ; à défaut (document produit par un outil), sauts de page explicites. Texte : pages séparées par un saut de page. Le journal (*Spec : Afficher le journal*) indique les pages retirées.
 - `files.include` / `files.exclude` : quels fichiers indexer (défaut `**/*.{docx,docm,pdf}`).
 
 ## Utilisation
@@ -259,7 +264,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 70 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
+- `npm test` : 72 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

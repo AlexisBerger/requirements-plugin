@@ -47,6 +47,7 @@ const SETTINGS = [
         referencePattern: { type: 'string', description: 'Regex des références (groupes id, version).' },
         regexFlags: { type: 'string', description: 'Drapeaux des regex (ex. « i »).' },
         notePattern: { type: 'string', description: 'Regex des notes (groupe text).' },
+        ignorePages: { type: 'string', description: 'Pages à ignorer (ex. « 1-2, -1 » : deux premières et dernière ; -1 = dernière page).' },
         ignoreHeadersFooters: { type: 'boolean', description: 'Détection automatique des en-têtes / pieds de page (PDF).' },
         headerMarginMm: { type: 'number', minimum: 0, description: 'Zone d\'en-tête ignorée, en mm depuis le haut de la page (PDF).' },
         footerMarginMm: { type: 'number', minimum: 0, description: 'Zone de pied de page ignorée, en mm depuis le bas de la page (PDF).' },
@@ -79,6 +80,8 @@ const SETTINGS = [
   // --- Extraction
   { key: 'extraction.ignoreHeadersFooters', option: 'ignoreHeadersFooters', type: 'boolean', default: true, order: 29,
     md: 'Ignorer les **en-têtes et pieds de page** des PDF (détection automatique) : une ligne située dans le haut ou le bas de la page (15 %) et qui revient **à la même hauteur** sur au moins un quart des pages (chiffres ignorés : numéros de page, dates) est retirée, ainsi que les numéros de page seuls. L\'ordre du texte dans le PDF n\'a pas d\'importance. Si un en-tête résiste, fixez des marges avec `specNav.extraction.headerMarginMm` / `footerMarginMm`. Les en-têtes / pieds de page Word, stockés à part, ne sont jamais lus.' },
+  { key: 'extraction.ignorePages', option: 'ignorePages', type: 'string', default: '', order: 28.9,
+    md: '**Pages à ignorer** dans chaque document (page de garde, sommaire, annexes…) : numéros séparés par des virgules, plages, nombres négatifs comptés depuis la fin. Exemples : `1` (page de garde), `1-3, -1` (trois premières et dernière), `-2--1` (deux dernières), `40-` (de la 40e à la fin). PDF : pages réelles ; Word : pagination enregistrée par Word au dernier enregistrement, sinon sauts de page explicites. Généralement défini **par document** via `fileOverrides` (`"ignorePages": "1-2"`).' },
   { key: 'extraction.headerMarginMm', option: 'headerMarginMm', type: 'number', default: 0, minimum: 0, order: 29.1,
     md: 'Hauteur (en mm) de la **zone d\'en-tête** des PDF : tout le texte situé à moins de cette distance du **haut** de la page est ignoré, répété ou non. 0 = détection automatique seule. Exemple : `25`. Peut être défini par fichier via `fileOverrides`.' },
   { key: 'extraction.footerMarginMm', option: 'footerMarginMm', type: 'number', default: 0, minimum: 0, order: 29.2,

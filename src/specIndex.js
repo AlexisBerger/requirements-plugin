@@ -53,7 +53,7 @@ class SpecIndex {
     this.disposables.push(vscode.workspace.onDidChangeConfiguration(e => {
       if (e.affectsConfiguration('specNav.files') || e.affectsConfiguration('specNav.extraction.pdfEngine') || e.affectsConfiguration('specNav.extraction.ignoreHeadersFooters') ||
           e.affectsConfiguration('specNav.extraction.headerMarginMm') || e.affectsConfiguration('specNav.extraction.footerMarginMm') ||
-          e.affectsConfiguration('specNav.extraction.ignoreLinePatterns') || e.affectsConfiguration('specNav.requirement.fileOverrides') ||
+          e.affectsConfiguration('specNav.extraction.ignoreLinePatterns') || e.affectsConfiguration('specNav.extraction.ignorePages') || e.affectsConfiguration('specNav.requirement.fileOverrides') ||
           e.affectsConfiguration('specNav.extraction.pdftotextPath') || e.affectsConfiguration('specNav.extraction.libreOfficePath')) {
         const force = !e.affectsConfiguration('specNav.files');
         // Options à jour (regex par fichier, marges…) avant la ré-extraction
@@ -255,6 +255,7 @@ class SpecIndex {
     let o = this.model.options;
     try { o = this.model.parseOptionsFor(this.displayName(uri, !vscode.workspace.getWorkspaceFolder(uri)), uri.fsPath).options; } catch { /* regex invalide : signalée ailleurs */ }
     return {
+      ignorePages: String(o.ignorePages || ''),
       ignoreHeadersFooters: o.ignoreHeadersFooters !== false,
       headerMarginMm: Number(o.headerMarginMm) || 0,
       footerMarginMm: Number(o.footerMarginMm) || 0

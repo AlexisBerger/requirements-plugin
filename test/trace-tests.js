@@ -489,6 +489,76 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.strictEqual(o.attributePattern, DEFAULT_OPTIONS.attributePattern);
   });
 
+  test('extraction : pages ignorées (PDF, Word, texte)', async () => {
+    const { parsePageSpec, filterPages } = require('../src/core/pages');
+    const sel = (spec, total) => [...Array(total)].map((_, i) => i + 1).filter(i => parsePageSpec(spec)(i, total)).join(',');
+    assert.strictEqual(sel('1-2, -1', 10), '1,2,10');
+    assert.strictEqual(sel('-2--1', 10), '9,10');
+    assert.strictEqual(sel('-3..-1; 1', 10), '1,8,9,10');
+    assert.strictEqual(sel('8-', 10), '8,9,10');
+    assert.strictEqual(sel('', 10), '');
+    assert.strictEqual(sel('12', 10), '', 'page inexistante');
+    assert.throws(() => parsePageSpec('premières'), /n'est pas compris/);
+    assert.throws(() => parsePageSpec('0'), /commence à 1/);
+    assert.deepStrictEqual(filterPages(['a', 'b', 'c'], '-1'), { pages: ['a', 'b'], removed: [3] });
+    // Word : pagination enregistrée par Word (w:lastRenderedPageBreak), sinon sauts explicites
+    const { documentXmlToText, PAGE_MARK } = require('../src/extract/docx');
+    const p = (body) => `<w:document><w:body>${body}</w:body></w:document>`;
+    const para = (t, pre = '') => `<w:p>${pre}<w:r><w:t>${t}</w:t></w:r></w:p>`;
+    const split = x => x.split('\n').join('/').split(PAGE_MARK).map(z => z.replace(/^\/|\/$/g, ''));
+    const lrpb = '<w:r><w:lastRenderedPageBreak/></w:r>';
+    assert.deepStrictEqual(split(documentXmlToText(p(para('A') + para('B', lrpb) + `<w:p><w:r><w:t>C1</w:t></w:r>${lrpb}<w:r><w:t>C2</w:t></w:r></w:p>` + para('D')), { pages: true })), ['A', 'B/C1C2', 'D'],
+      'paragraphe à cheval : sur la page où il commence');
+    const ppr = x => `<w:pPr>${x}</w:pPr>`;
+    assert.deepStrictEqual(split(documentXmlToText(p(para('A') + para('B', ppr('<w:pageBreakBefore/>')) + para('C', ppr('<w:sectPr><w:type w:val="nextPage"/></w:sectPr>')) + para('D') +
+      '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' + para('E')), { pages: true })), ['A', 'B/C', 'D', '/E']);
+    assert.strictEqual(documentXmlToText(p(para('A') + '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' + para('B'))), 'A\n\n\nB', 'sans « pages » : texte inchangé (saut = ligne vide)');
+    // Extraction complète
+    const docx = path.join(__dirname, 'fixtures', 'pages.docx');
+    const ids = async (file, ignorePages) => parseRequirements(await extractText(file, { vendorDir: VENDOR, pdfEngine: 'pdfjs', ignorePages }), compileOptions(DEFAULT_OPTIONS)).requirements.map(r => r.id);
+    const { parseRequirements } = require('../src/core/parser');
+    assert.deepStrictEqual(await ids(docx, ''), ['SOM-001', 'PG-001', 'PG-002', 'ANX-001']);
+    assert.deepStrictEqual(await ids(docx, '1-2, -1'), ['PG-001', 'PG-002']);
+    const logs = [];
+    await extractText(docx, { vendorDir: VENDOR, ignorePages: '1', log: m => logs.push(m) });
+    assert.ok(logs.some(m => /page\(s\) 1 ignorée\(s\) sur 4 \(pagination Word non enregistrée/.test(m)), logs.join('\n'));
+    await assert.rejects(extractText(docx, { vendorDir: VENDOR, ignorePages: 'fin' }), /pages à ignorer/);
+    // PDF : pages réelles
+    const pdf = path.join(__dirname, 'fixtures', 'header_footer.pdf');
+    const pages = await pdfToPages(pdf, fs.readFileSync(pdf), { vendorDir: VENDOR, pdfEngine: 'pdfjs' });
+    assert.ok(pages.length >= 2);
+    const all = await extractText(pdf, { vendorDir: VENDOR, pdfEngine: 'pdfjs' });
+    const noFirst = await extractText(pdf, { vendorDir: VENDOR, pdfEngine: 'pdfjs', ignorePages: '1' });
+    for (const t of ['[PAG-001/1]', 'Document de test : en-têtes et pieds de page']) assert.ok(all.includes(t) && !noFirst.includes(t), t);
+    assert.ok(noFirst.includes('[PAG-003/1]'));
+    // En-têtes toujours détectés sur les pages restantes
+    assert.ok(!noFirst.includes('Diffusion restreinte'));
+    // Texte : pages séparées par « form feed »
+    const txt = path.join(os.tmpdir(), `specnav-pages-${process.pid}.txt`);
+    fs.writeFileSync(txt, 'garde\f[T-001/1] (Un)\nX\n[ReqEnd]\fannexe [T-009/1] (Neuf)\n[ReqEnd]');
+    try { assert.deepStrictEqual(await ids(txt, '1, -1'), ['T-001']); } finally { fs.rmSync(txt, { force: true }); }
+  });
+
+  test('extension : pages ignorées par document (fileOverrides)', async () => {
+    const { ext, vs } = ctx();
+    const docx = path.join(__dirname, 'fixtures', 'pages.docx');
+    vs.__state.files.push(docx);
+    try {
+      await ext.index.refresh();
+      const spec = () => [...ext.index.model.specs.values()].find(s => s.name.endsWith('pages.docx'));
+      assert.deepStrictEqual(spec().requirements.map(r => r.id), ['SOM-001', 'PG-001', 'PG-002', 'ANX-001']);
+      vs.__state.config['specNav.requirement.fileOverrides'] = [{ name: 'Garde et annexe', files: 'pages.docx', ignorePages: '1-2, -1' }];
+      ext.index.applyOptions(true);
+      await ext.index.refresh({ force: true });
+      assert.deepStrictEqual(spec().requirements.map(r => r.id), ['PG-001', 'PG-002']);
+    } finally {
+      delete vs.__state.config['specNav.requirement.fileOverrides'];
+      vs.__state.files.pop();
+      ext.index.applyOptions(true);
+      await ext.index.refresh({ force: true });
+    }
+  });
+
   // ----------------------------------------------------------------- vues dans VS Code (simulé)
   const waitTrace = async trace => {
     for (let i = 0; i < 400 && (!trace.result || trace.loading); i++) await new Promise(r => setTimeout(r, 25));

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.18.0
+- Extraction : **pages à ignorer** (`specNav.extraction.ignorePages`, ou `ignorePages` par document dans `fileOverrides`) — `1`, `1-3`, `-1` (dernière), `-2--1`, `40-`… PDF : pages réelles (la détection des en-têtes / pieds de page porte sur les pages restantes) ; Word : pagination enregistrée par Word, sinon sauts de page explicites ; texte : sauts de page. Pages retirées indiquées dans le journal.
+
 ## 1.17.0
 - Traçabilité : un test **réussi sur une version obsolète** de l'exigence est affiché en **avertissement** (⚠, couleur d'avertissement) et non plus comme réussi : nouveau statut « Test réussi sur une version obsolète », retenu pour l'exigence s'il n'y a pas de résultat plus grave (échec, bloqué, non exécuté). Visible dans l'arbre, le tableau (pastille, légende, barre de répartition) et l'export CSV.
 

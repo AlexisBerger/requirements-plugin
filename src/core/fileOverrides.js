@@ -12,7 +12,7 @@ const { DEFAULT_OPTIONS, LEGACY_DEFAULTS } = require('./defaults');
 /** Options du parseur qu'une règle peut redéfinir. */
 const OVERRIDABLE = [
   'startPattern', 'endPattern', 'attributePattern', 'attributesStartPattern', 'referencePattern',
-  'notePattern', 'ignoreHeadersFooters', 'headerMarginMm', 'footerMarginMm', 'regexFlags', 'attributeKeys', 'trailingAttributes', 'allowImplicitEnd', 'titleOnNextLine', 'ignoreLinePatterns'
+  'notePattern', 'ignorePages', 'ignoreHeadersFooters', 'headerMarginMm', 'footerMarginMm', 'regexFlags', 'attributeKeys', 'trailingAttributes', 'allowImplicitEnd', 'titleOnNextLine', 'ignoreLinePatterns'
 ];
 
 /** @type {Map<string, RegExp>} */

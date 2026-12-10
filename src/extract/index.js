@@ -5,7 +5,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
-const { docxToText } = require('./docx');
+const { docxToText, docxToPages } = require('./docx');
+const { filterPages } = require('../core/pages');
 const { pdfToPages } = require('./pdf');
 const { removeHeadersFooters } = require('./headersFooters');
 
@@ -43,17 +44,33 @@ function libreOfficeToText(/** @type {string} */ file, /** @type {string} */ exe
  * Extrait le texte d'un document de spécification.
  * @param {string} file chemin absolu
  * @param {{ vendorDir: string, pdfEngine?: string, pdftotextPath?: string, libreOfficePath?: string,
- *   ignoreHeadersFooters?: boolean, headerMarginMm?: number, footerMarginMm?: number, protectPatterns?: RegExp[], log?: (m: string) => void }} opts
+ *   ignorePages?: string, ignoreHeadersFooters?: boolean, headerMarginMm?: number, footerMarginMm?: number, protectPatterns?: RegExp[], log?: (m: string) => void }} opts
  * @returns {Promise<string>}
  */
 async function extractText(file, opts) {
   const ext = path.extname(file).toLowerCase();
   let text;
+  const skipPages = String(opts.ignorePages || '').trim();
+  const logRemoved = (/** @type {number[]} */ removed, /** @type {number} */ total, extra = '') => {
+    if (opts.log && skipPages) opts.log(`[extraction] ${path.basename(file)} : ${removed.length ? `page(s) ${removed.join(', ')} ignorée(s)` : 'aucune page ignorée'} sur ${total}${extra}`);
+  };
   if (WORD_EXT.has(ext)) {
-    text = docxToText(await fs.promises.readFile(file));
+    const buf = await fs.promises.readFile(file);
+    if (skipPages) {
+      // Pages d'après la pagination enregistrée par Word, sinon d'après les sauts de page explicites
+      const d = docxToPages(buf);
+      const f = filterPages(d.pages, skipPages);
+      logRemoved(f.removed, d.pages.length, d.rendered ? '' : ' (pagination Word non enregistrée : seuls les sauts de page explicites sont connus)');
+      text = f.pages.join('\n');
+    } else text = docxToText(buf);
   } else if (ext === '.pdf') {
     // Pages avec positions (PDF.js) : retrait des en-têtes / pieds de page selon leur place sur la page
-    const pdfPages = await pdfToPages(file, await fs.promises.readFile(file), opts);
+    let pdfPages = await pdfToPages(file, await fs.promises.readFile(file), opts);
+    if (skipPages) {
+      const f = filterPages(pdfPages, skipPages);
+      logRemoved(f.removed, pdfPages.length);
+      pdfPages = f.pages;
+    }
     const r = removeHeadersFooters(pdfPages, {
       protect: opts.protectPatterns,
       auto: opts.ignoreHeadersFooters !== false,
@@ -62,11 +79,16 @@ async function extractText(file, opts) {
     });
     if (r.removed && opts.log) opts.log(`[extraction] ${path.basename(file)} : ${r.removed} ligne(s) d'en-tête / pied de page ignorée(s)`);
     text = r.pages.join('\n');
-  } else if (TEXT_EXT.has(ext)) {
-    text = await fs.promises.readFile(file, 'utf8');
-  } else if (OFFICE_EXT.has(ext)) {
-    if (!opts.libreOfficePath) throw new Error(`Format ${ext} : configurez specNav.extraction.libreOfficePath (ex. « soffice ») ou convertissez en .docx.`);
-    text = await libreOfficeToText(file, opts.libreOfficePath);
+  } else if (TEXT_EXT.has(ext) || OFFICE_EXT.has(ext)) {
+    if (OFFICE_EXT.has(ext) && !opts.libreOfficePath) throw new Error(`Format ${ext} : configurez specNav.extraction.libreOfficePath (ex. « soffice ») ou convertissez en .docx.`);
+    text = OFFICE_EXT.has(ext) ? await libreOfficeToText(file, /** @type {string} */ (opts.libreOfficePath)) : await fs.promises.readFile(file, 'utf8');
+    // Texte : pages séparées par un saut de page (caractère « form feed »)
+    if (skipPages) {
+      const all = text.split('\f');
+      const f = filterPages(all, skipPages);
+      logRemoved(f.removed, all.length);
+      text = f.pages.join('\n');
+    }
   } else {
     throw new Error(`Format non pris en charge : ${ext}`);
   }

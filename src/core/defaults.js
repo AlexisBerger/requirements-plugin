@@ -54,6 +54,7 @@ const DEFAULT_OPTIONS = {
   /** PDF : détection automatique des en-têtes / pieds de page (lignes répétées à la même hauteur). */
   ignoreHeadersFooters: true,
   /** PDF : zones fixes ignorées, en mm depuis le haut / le bas de la page (0 = aucune). */
+  ignorePages: '',
   headerMarginMm: 0,
   footerMarginMm: 0,
   /** Lignes ignorées (en-têtes / pieds de page PDF, numéros de page…). */
