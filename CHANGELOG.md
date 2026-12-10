@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.11.0
+- Tableau de couverture : colonne **Exigences parents** pour les documents des niveaux inférieurs (lien par référence ou par matrice, version citée obsolète signalée, clic pour ouvrir l'exigence parent) ; champ de filtre `Parent` ; colonne ajoutée à l'export CSV et à l'info-bulle de l'arbre.
+- Correction : exigences enfants absentes de la spécification de haut niveau quand le document enfant recopie l'en-tête de l'exigence parent (même format `[ID/version] (titre)`) — la référence était rattachée à cette copie locale. Les exigences enfants sont désormais trouvées directement par l'identifiant cité, et la double définition est signalée (incohérence « Identifiant défini dans plusieurs niveaux »).
+
 ## 1.10.2
 - Traçabilité : chemins **absolus** et **hors de l'espace de travail** dans la configuration (`C:\\tests\\**\\*.robot`, `C:/tests/**/*.robot`, `/data/tests/**/*.robot`) pour les fichiers Robot, les résultats, les matrices et les rapports ; avant, seul un chemin absolu vers un fichier précis était accepté. Les fichiers correspondants sont surveillés.
 - Les `\` des chemins Windows sont acceptés aussi dans les motifs relatifs et ceux des documents.

@@ -193,6 +193,7 @@ class CoverageTreeProvider {
         it.description = parts.join(' · ');
         const md = new vscode.MarkdownString(`**${info.id}**${info.version ? ` · version ${info.version}` : ''} — ${info.title}\n\n*${info.docName}*\n\n`);
         md.appendMarkdown(`${info.isLeaf ? 'Tests' : 'Couverture'} : **${LABELS[st] || st}**${info.applicable ? '' : ' — *non applicable*'}\n\n`);
+        if (info.parents?.length) md.appendMarkdown(`Exigences parents : ${info.parents.map((/** @type {any} */ c) => c.id + (c.stale ? ` (cite v${c.citedVersion})` : '')).join(', ')}\n\n`);
         if (info.applicability) md.appendMarkdown(`Applicabilité : ${info.applicability.replace(/[\\`*_{}[\]()#+!|<>]/g, '\\$&')}\n\n`);
         for (const t of info.targets || []) md.appendMarkdown(`- → ${path.basename(t.docName)} : **${t.applicable === false ? 'non applicable' : SHORT[t.status] || t.status}**${t.by ? ` *(${t.by.replace(/[\\`*_{}[\]()#+!|<>]/g, '\\$&')})*` : ''}\n`);
         if (info.targets?.length) md.appendMarkdown('\n');

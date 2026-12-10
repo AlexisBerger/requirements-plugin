@@ -229,7 +229,7 @@ Commande **Traçabilité : Créer la configuration** : génère le fichier à pa
 ### Vues
 - **Couverture** : niveaux → documents (taux de couverture) → exigences avec leur statut, puis toute la chaîne en dessous (exigences enfants, statut de la matrice, tests et verdicts). Quand le niveau suivant compte plusieurs documents, une branche par document indique l'applicabilité (et d'où elle vient) et le statut. Les tests se parcourent aussi par source.
 - **Incohérences** : exigences non couvertes, absentes de la matrice, couvertes par une version obsolète (matrice, référence ou test), déclarées NC / N/A mais citées, C / PC sans lien, applicabilité contradictoire, identifiants de matrice ou de test introuvables, doublons, statuts illisibles, tests en échec / bloqués / non exécutés, exigences non testées.
-- **Tableau de couverture** (icône tableau) : chaîne des niveaux avec barres de répartition, puis tableau du document choisi (statuts, colonnes des matrices, enfants, tests, incohérences). Filtres par statut, recherche, **filtre par expression** (`Lot = Lot 1; Couverture ~ NC; Non applicable à ~ IHM` : attributs, colonnes des matrices, `Couverture`, `Statut matrice`, `Test`, `Applicable`, `Applicable à`, `Non applicable à`, `Niveau`, `Incohérences`), colonne **Par document** (statut et applicabilité pour chaque document enfant), clic sur une cellule pour ajouter une condition, export CSV. Clic sur une exigence, une ligne de matrice ou un test : ouverture à l'endroit concerné.
+- **Tableau de couverture** (icône tableau) : chaîne des niveaux avec barres de répartition, puis tableau du document choisi (statuts, colonnes des matrices, enfants, tests, incohérences). Filtres par statut, recherche, **filtre par expression** (`Lot = Lot 1; Couverture ~ NC; Non applicable à ~ IHM` : attributs, colonnes des matrices, `Couverture`, `Statut matrice`, `Parent`, `Test`, `Applicable`, `Applicable à`, `Non applicable à`, `Niveau`, `Incohérences`), colonne **Par document** (statut et applicabilité pour chaque document enfant), colonne **Exigences parents** pour les niveaux inférieurs, clic sur une cellule pour ajouter une condition, export CSV. Clic sur une exigence, une ligne de matrice ou un test : ouverture à l'endroit concerné.
 
 Les fichiers sont surveillés : la couverture est recalculée à chaque modification. Les matrices et rapports PDF ne sont pas indexés comme spécifications.
 
@@ -253,7 +253,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 63 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
+- `npm test` : 64 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

@@ -303,6 +303,28 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.ok(!p1.issues.some(i => i.type === 'uncovered'));
   });
 
+  test('traçabilité : exigences parents, en-tête parent recopié dans le document enfant', () => {
+    const m = new SpecModel();
+    m.options = { ...DEFAULT_OPTIONS };
+    m.setSpec('p', { name: 'SYS_v1.docx', path: '/x/SYS_v1.docx', text: '[P-001/2] (Un)\nTexte.\n[ReqEnd]\n[P-002/1] (Deux)\nTexte.\n[ReqEnd]' });
+    // Le document enfant recopie l'exigence parent (même format d'en-tête) avant ses propres exigences
+    m.setSpec('c', { name: 'SRS_v1.docx', path: '/x/SRS_v1.docx', text: [
+      '[P-001/2] (Un)', 'Rappel de l\'exigence système.', '[ReqEnd]',
+      '[C-001/1] (Enfant)', 'Couvre P-001/2 et P-002/1.', '[ReqEnd]',
+      '[C-002/1] (Autre)', 'Couvre P-001/1.', '[ReqEnd]'].join('\n') });
+    m.rebuild();
+    assert.ok(!(m.incoming.get([...m.byUid.values()].find(q => q.id === 'P-001' && q.specKey === 'p').uid) || []).length, 'le modèle résout vers la copie locale');
+    const r = buildTraceability({ model: m, levels: [{ name: 'Système', documents: ['SYS_*.docx'] }, { name: 'Logiciel', documents: ['SRS_*.docx'] }], matrices: [], tests: [] });
+    const get = (id, doc) => [...r.reqs.values()].find(q => q.id === id && q.docName === doc);
+    assert.deepStrictEqual(get('P-001', 'SYS_v1.docx').children.map(c => m.byUid.get(c.uid).id).sort(), ['C-001', 'C-002']);
+    assert.strictEqual(get('P-001', 'SYS_v1.docx').status, 'LINK');
+    assert.ok(r.issues.some(i => i.type === 'duplicate-id' && /P-001 est défini à la fois dans SYS_v1\.docx/.test(i.message)));
+    // Sens inverse : exigences parents
+    assert.deepStrictEqual(get('C-001', 'SRS_v1.docx').parents.map(c => `${c.id}:${c.stale}`), ['P-001:false', 'P-002:false']);
+    assert.deepStrictEqual(get('C-002', 'SRS_v1.docx').parents.map(c => `${c.id}:${c.stale}:${c.citedVersion}`), ['P-001:true:1']);
+    assert.deepStrictEqual(get('P-001', 'SYS_v1.docx').parents, []);
+  });
+
   // ----------------------------------------------------------------- vues dans VS Code (simulé)
   const waitTrace = async trace => {
     for (let i = 0; i < 400 && (!trace.result || trace.loading); i++) await new Promise(r => setTimeout(r, 25));
@@ -410,6 +432,12 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     const r1 = data.rows.find(r => r.id === 'SRS-NAV-001');
     assert.ok(r1.extra.Lot && r1.matrix[0].raw === 'C');
     assert.ok(r1.children[0].stale && r1.tests.some(t => t.id === 'TC-003' && t.stale));
+    assert.deepStrictEqual(r1.parents.map(c => `${c.id}/${c.version}:${c.doc}`), ['SYS-001/1:SYS_Spec_v1.0.docx']);
+    assert.ok(data.rows.find(r => r.id === 'SRS-NAV-003').parents.some(c => c.id === 'SYS-002'));
+    assert.ok(data.rows.find(r => r.id === 'SRS-NAV-008').parents.some(c => c.id === 'SYS-005'));
+    panel.receive({ type: 'filter', expr: 'Parent = SYS-004' });
+    await new Promise(r => setTimeout(r, 10));
+    assert.deepStrictEqual(panel.posted.filter(m => m.type === 'filterResult').pop().uids.map(u => trace.index.model.byUid.get(u).id), ['SRS-NAV-005']);
     assert.strictEqual(data.levels.length, 3);
     assert.strictEqual(data.testsCount, 6);
     // Filtre évalué par l'extension

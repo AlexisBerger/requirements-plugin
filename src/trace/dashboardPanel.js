@@ -64,6 +64,7 @@ class TraceDashboard {
         status: info.isLeaf ? info.testStatus : info.status, testStatus: info.testStatus,
         matrix: info.matrix.map((/** @type {any} */ m) => ({ name: path.basename(m.name), file: m.file, raw: m.raw, status: m.status, row: m.row, parentVersion: m.parentVersion, stale: m.stale })),
         extra,
+        parents: (info.parents || []).map((/** @type {any} */ c) => { const x = model.byUid.get(c.uid); return { uid: c.uid, id: x?.id, version: x?.version, doc: path.basename(model.specs.get(/** @type {string} */ (x?.specKey))?.name || ''), via: c.via, stale: c.stale, citedVersion: c.citedVersion, status: c.status, applicable: c.applicable }; }),
         children: info.children.map((/** @type {any} */ c) => { const x = model.byUid.get(c.uid); return { uid: c.uid, id: x?.id, version: x?.version, via: c.via, stale: c.stale, citedVersion: c.citedVersion }; }),
         tests: info.tests.map((/** @type {any} */ t) => ({ key: t.key, id: t.id, name: t.name, verdict: t.verdict, stale: t.stale, citedVersion: t.citedVersion, source: t.source })),
         targets: (info.targets || []).map((/** @type {any} */ t) => ({ doc: t.doc, name: path.basename(t.docName), applicable: t.applicable, by: t.by, status: t.status })),
@@ -128,11 +129,11 @@ class TraceDashboard {
         const { rows, columns } = this.rows();
         const keep = msg.uids ? new Set(msg.uids) : null;
         const q = (/** @type {any} */ s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
-        const head = ['Exigence', 'Version', 'Titre', 'Applicable', 'Couverture', 'Par document', 'Statut(s) matrice', ...columns, 'Exigences enfants', 'Tests', 'Verdict', 'Incohérences'];
+        const head = ['Exigence', 'Version', 'Titre', 'Exigences parents', 'Applicable', 'Couverture', 'Par document', 'Statut(s) matrice', ...columns, 'Exigences enfants', 'Tests', 'Verdict', 'Incohérences'];
         const lines = [head.map(q).join(';')];
         for (const x of /** @type {any[]} */ (rows)) {
           if (keep && !keep.has(x.uid)) continue;
-          lines.push([x.id, x.version, x.title, x.applicable ? 'Oui' : 'Non', LABELS[x.status] || x.status, x.targets.map((/** @type {any} */ t) => `${t.name} : ${t.applicable === false ? 'non applicable' : LABELS[t.status] || t.status}`).join(' | '), x.matrix.map((/** @type {any} */ m) => `${m.raw} (${m.name})`).join(' | '),
+          lines.push([x.id, x.version, x.title, x.parents.map((/** @type {any} */ c) => c.id + (c.stale ? ` (cite v${c.citedVersion})` : '')).join(', '), x.applicable ? 'Oui' : 'Non', LABELS[x.status] || x.status, x.targets.map((/** @type {any} */ t) => `${t.name} : ${t.applicable === false ? 'non applicable' : LABELS[t.status] || t.status}`).join(' | '), x.matrix.map((/** @type {any} */ m) => `${m.raw} (${m.name})`).join(' | '),
             ...columns.map(c => x.extra[c] || ''), x.children.map((/** @type {any} */ c) => c.id + (c.stale ? ` (cite v${c.citedVersion})` : '')).join(', '),
             x.tests.map((/** @type {any} */ t) => `${t.id}${t.verdict ? ' : ' + t.verdict : ''}`).join(', '), LABELS[x.testStatus] || x.testStatus,
             x.issues.map((/** @type {any} */ i) => i.message).join('\n')].map(q).join(';'));

@@ -103,6 +103,7 @@ const ISSUE_TYPES = {
   'test-not-run': 'Tests non exécutés',
   'stale-test': 'Testées sur une version obsolète',
   'test-unknown-req': 'Tests : exigence inconnue',
+  'duplicate-id': 'Identifiant défini dans plusieurs niveaux',
   config: 'Configuration'
 };
 
@@ -225,6 +226,30 @@ function buildTraceability(input) {
   }
 
   // 4. Couverture de chaque exigence
+  /** Exigences de chaque niveau, par identifiant cité. @type {Map<number, Map<string, Requirement[]>>} */
+  const citers = new Map();
+  const citersOf = (/** @type {number} */ lvl, /** @type {string} */ id) => {
+    if (lvl >= L) return [];
+    let m = citers.get(lvl);
+    if (!m) {
+      m = new Map();
+      for (const d of levels[lvl].docs) for (const q of d.requirements) for (const id2 of new Set(q.occurrences.map(o => o.id))) {
+        if (!m.has(id2)) m.set(id2, []);
+        /** @type {Requirement[]} */ (m.get(id2)).push(q);
+      }
+      citers.set(lvl, m);
+    }
+    return m.get(id) || [];
+  };
+  // Identifiants d'un niveau redéfinis dans un autre niveau (en-tête d'exigence parent recopié dans un document enfant…)
+  for (let i = 0; i < L; i++) for (let j = i + 1; j < L; j++) {
+    const ids = new Map(levels[i].docs.flatMap(d => d.requirements.map(q => [q.id, d])));
+    for (const d of levels[j].docs) for (const q of d.requirements) if (ids.has(q.id)) {
+      issues.push({ type: 'duplicate-id', severity: 'warning', uid: q.uid, level: j,
+        message: `${q.id} est défini à la fois dans ${ids.get(q.id)?.name} (${levels[i].name}) et dans ${d.name} (${levels[j].name}) : en-tête de l'exigence parent recopié ? Ces exigences sont traitées séparément.` });
+    }
+  }
+
   /** @type {Map<string, any>} */ const reqs = new Map();
   for (let i = 0; i < L; i++) {
     const lv = levels[i];
@@ -243,8 +268,10 @@ function buildTraceability(input) {
         const attrLeaf = lv.attribute && !next ? attributeApplicability(r, lv.attribute, []) : null;
         // Liens par référence : exigences du niveau suivant qui citent r
         /** @type {Map<string, { uid: string, doc: string, via: Set<string>, citedVersion?: string, stale?: boolean }>} */ const children = new Map();
-        for (const c of model.incoming.get(uid) || []) {
-          if (!nextKeys.has(/** @type {string} */ (c.specKey))) continue;
+        // Recherche directe dans les exigences du niveau suivant (indépendante de la résolution des références
+        // du modèle, qui préfère une définition locale : un document enfant qui recopie l'en-tête de l'exigence
+        // parent la « masquerait » sinon).
+        for (const c of citersOf(i + 1, r.id)) {
           const occ = c.occurrences.filter(o => o.id === r.id && o.version);
           const cited = occ[0]?.version;
           const stale = checkVersions && !!cited && !!r.version && !sameVersion(cited, r.version);
@@ -405,6 +432,15 @@ function buildTraceability(input) {
         }
       }
     }
+  }
+
+  // Exigences parents (sens inverse des liens enfants)
+  for (const info of reqs.values()) info.parents = [];
+  for (const info of reqs.values()) for (const c of info.children) {
+    const ch = reqs.get(c.uid);
+    if (ch) ch.parents.push({ uid: info.uid, id: info.id, via: c.via, citedVersion: c.citedVersion, stale: !!c.stale,
+      status: (info.targets.find((/** @type {any} */ t) => t.doc === ch.doc) || {}).status || info.status,
+      applicable: (info.targets.find((/** @type {any} */ t) => t.doc === ch.doc) || {}).applicable ?? null });
   }
 
   // 5. Statistiques par document (vers le niveau suivant, ou vers les tests)

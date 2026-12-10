@@ -243,6 +243,7 @@ function filterSubject(r, info, labels) {
     attrs.push({ key: 'Couverture', value: info.status ? `${info.status} ${labels[info.status] || ''}` : '' });
     attrs.push({ key: 'Test', value: `${info.testStatus} ${labels[info.testStatus] || ''}` });
     attrs.push({ key: 'Applicable', value: info.applicable ? 'Oui' : 'Non' });
+    attrs.push({ key: 'Parent', value: (info.parents || []).map((/** @type {any} */ c) => c.id).join(' | ') });
     const t = info.targets || [];
     attrs.push({ key: 'Applicable à', value: t.filter((/** @type {any} */ x) => x.applicable !== false).map((/** @type {any} */ x) => x.docName).join(' | ') });
     attrs.push({ key: 'Non applicable à', value: t.filter((/** @type {any} */ x) => x.applicable === false).map((/** @type {any} */ x) => x.docName).join(' | ') });
