@@ -10,9 +10,9 @@
   let filterUids = null, filterError = '', expr = '';
 
   const ORDER_COV = ['C', 'PC', 'TR', 'LINK', 'NC', 'NA', 'NONE'];
-  const ORDER_TEST = ['PASS', 'FAIL', 'BLOCKED', 'NOT_RUN', 'UNTESTED', 'NA_TEST'];
-  const SHORT = { C: 'C', PC: 'PC', NC: 'NC', NA: 'N/A', TR: 'TR', LINK: 'Liée', NONE: 'Non couverte', PASS: 'Réussi', FAIL: 'Échec', BLOCKED: 'Bloqué', NOT_RUN: 'Non exécuté', UNTESTED: 'Non testée', NA_TEST: 'N/A' };
-  const VERDICT_ICON = { PASS: '✔', FAIL: '✘', BLOCKED: '⏸', NOT_RUN: '○', NA: '⊘' };
+  const ORDER_TEST = ['PASS', 'STALE', 'FAIL', 'BLOCKED', 'NOT_RUN', 'UNTESTED', 'NA_TEST'];
+  const SHORT = { C: 'C', PC: 'PC', NC: 'NC', NA: 'N/A', TR: 'TR', LINK: 'Liée', NONE: 'Non couverte', PASS: 'Réussi', STALE: 'Réussi (version obsolète)', FAIL: 'Échec', BLOCKED: 'Bloqué', NOT_RUN: 'Non exécuté', UNTESTED: 'Non testée', NA_TEST: 'N/A' };
+  const VERDICT_ICON = { PASS: '✔', STALE: '⚠', FAIL: '✘', BLOCKED: '⏸', NOT_RUN: '○', NA: '⊘' };
 
   /** Condition de filtre pour une cellule : égalité pour une valeur courte, « contient » pour un texte long. */
   const condFor = (col, value) => {
@@ -108,7 +108,7 @@
       const par = withParents ? `<td>${r.parents.map(c => `<a href="#" class="req par${c.stale ? ' stale' : ''}${c.skip ? ' skip' : ''}" data-uid="${esc(c.uid)}" title="${esc(c.doc)}${c.skip ? ` — niveau ${esc(c.level)}, trace directe (niveau intermédiaire sauté)` : ''} — ${c.via.includes('matrix') ? 'matrice' : ''}${c.via.length > 1 ? ' + ' : ''}${c.via.includes('reference') ? 'référence' : ''}${c.status ? ' — couverture ' + esc(SHORT[c.status] || c.status) : ''}${c.stale ? ` — cite la version ${esc(c.citedVersion)}, version courante ${esc(c.version)}` : ''}">${esc(c.id)}${c.version ? `<span class="ver">/${esc(c.version)}</span>` : ''}${c.stale ? ' ⚠' : ''}</a>`).join(' ') || '<span class="muted" title="Aucune exigence du niveau supérieur ne cite cette exigence">—</span>'}</td>` : '';
       const mx = r.matrix.map(m => `<a href="#" class="mx${m.stale ? ' stale' : ''}" data-file="${esc(m.file)}" data-row="${m.row}" title="${esc(m.name)}, ligne ${m.row}${m.parentVersion ? ` — version couverte ${m.parentVersion}` : ''}">${esc(m.raw || '(vide)')}${m.stale ? ` ⚠ v${esc(m.parentVersion)}` : ''}</a>`).join(' ');
       const kids = r.children.map(c => `<a href="#" class="req${c.stale ? ' stale' : ''}${c.skip ? ' skip' : ''}" data-uid="${esc(c.uid)}" title="${c.skip ? `niveau ${esc(c.level)}, trace directe — ` : ''}${c.via.includes('matrix') ? 'matrice' : ''}${c.via.length > 1 ? ' + ' : ''}${c.via.includes('reference') ? 'référence' : ''}${c.stale ? ` — cite la version ${c.citedVersion}` : ''}">${esc(c.id)}${c.stale ? ' ⚠' : ''}</a>`).join(' ');
-      const tests = r.tests.map(t => `<a href="#" class="test v-${t.verdict || 'NONE'}${t.stale ? ' stale' : ''}" data-test="${esc(t.key)}" title="${esc(t.name)} — ${esc(t.source)}${t.verdict ? ' — ' + t.verdict : ' — pas de résultat'}${t.stale ? ` — porte sur la version ${t.citedVersion}` : ''}">${VERDICT_ICON[t.verdict] || '○'} ${esc(t.id)}${t.stale ? ' ⚠' : ''}</a>`).join(' ');
+      const tests = r.tests.map(t => { const v = t.status === 'STALE' ? 'STALE' : t.verdict; return `<a href="#" class="test v-${v || 'NONE'}${t.stale ? ' stale' : ''}" data-test="${esc(t.key)}" title="${esc(t.name)} — ${esc(t.source)}${t.verdict ? ' — ' + t.verdict : ' — pas de résultat'}${t.stale ? ` — porte sur la version ${t.citedVersion} (version courante ${r.version}) : à revoir` : ''}">${VERDICT_ICON[v] || '○'} ${esc(t.id)}${t.stale && v !== 'STALE' ? ' ⚠' : ''}</a>`; }).join(' ');
       const extra = D.columns.map(c => `<td class="xcol">${r.extra[c] ? `<span class="cell" data-cond="${esc(condFor(c, r.extra[c]))}">${esc(r.extra[c])}</span>` : ''}</td>`).join('');
       const iss = r.issues.length ? `<span class="iss" title="${esc(r.issues.map(i => '• ' + i.message).join('\n'))}">${r.issues.length}</span>` : '';
       return `<tr class="${r.applicable ? '' : 'na'}">

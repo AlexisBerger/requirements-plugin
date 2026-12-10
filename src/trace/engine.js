@@ -19,7 +19,7 @@
  * Statut de l'exigence : le plus défavorable des cibles où elle est applicable ; si l'applicabilité n'est connue
  * pour aucune cible, le meilleur des cibles (un seul document enfant suffit). NA si non applicable à toutes.
  * Statut de test (dernier niveau, et pour toute exigence citée par des tests) :
- *   PASS, FAIL, BLOCKED, NOT_RUN (couverte mais pas de résultat), UNTESTED.
+ *   PASS, STALE (réussi, mais sur une version obsolète de l'exigence), FAIL, BLOCKED, NOT_RUN (couverte mais pas de résultat), UNTESTED.
  */
 
 const { matchesGlob } = require('../core/fileOverrides');
@@ -79,7 +79,7 @@ function attributeApplicability(r, key, targets) {
 const LABELS = {
   C: 'Conforme (C)', PC: 'Partiellement conforme (PC)', NC: 'Non conforme (NC)', NA: 'Non applicable (N/A)', TR: 'Transférée (TR)',
   LINK: 'Liée (sans statut déclaré)', NONE: 'Non couverte',
-  PASS: 'Test réussi', FAIL: 'Test en échec', BLOCKED: 'Test bloqué', NOT_RUN: 'Test non exécuté', UNTESTED: 'Non testée', NA_TEST: 'Test non applicable'
+  PASS: 'Test réussi', FAIL: 'Test en échec', BLOCKED: 'Test bloqué', NOT_RUN: 'Test non exécuté', STALE: 'Test réussi sur une version obsolète', UNTESTED: 'Non testée', NA_TEST: 'Test non applicable'
 };
 
 /** Libellés des types d'incohérence. */
@@ -368,10 +368,10 @@ function buildTraceability(input) {
           key: x.test.key, id: x.test.id, name: x.test.name, source: x.test.source, citedVersion: x.version,
           stale: checkVersions && !x.squashVersion && !!x.version && !!r.version && !sameVersion(x.version, r.version),
           verdict: verdictOf.get(x.test.key) || null
-        }));
+        })).map(t => ({ ...t, status: t.stale && t.verdict === 'PASS' ? 'STALE' : t.verdict || 'NOT_RUN' }));
         let testStatus = 'UNTESTED';
         if (tlinks.length) {
-          const vs = tlinks.map(t => t.verdict || 'NOT_RUN');
+          const vs = tlinks.map(t => t.status);
           testStatus = vs.reduce((a, b) => (VERDICT_RANK[b] > VERDICT_RANK[a] ? b : a));
           if (testStatus === 'NA') testStatus = 'NA_TEST';
         }

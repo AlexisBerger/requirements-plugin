@@ -29,7 +29,8 @@ function normalizeVerdict(/** @type {string} */ raw) {
 }
 
 /** Gravité d'un verdict (pour retenir le plus défavorable). */
-const VERDICT_RANK = { FAIL: 5, BLOCKED: 4, NOT_RUN: 3, NA: 1, PASS: 2 };
+/** STALE : test réussi, mais sur une version obsolète de l'exigence (à revoir, entre réussi et non exécuté). */
+const VERDICT_RANK = { FAIL: 5, BLOCKED: 4, NOT_RUN: 3, STALE: 2.5, PASS: 2, NA: 1 };
 
 const DEFAULT_TEST_ID = '^(?<id>[A-Za-z][A-Za-z0-9]*(?:[-_.][A-Za-z0-9]+)*[-_.]\\d+)';
 

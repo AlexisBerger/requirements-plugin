@@ -306,6 +306,10 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.ok(/attribut Applicabilité = Navigation/.test(get('SYS-004').targets.find(t => /IHM/.test(t.docName)).by));
     assert.ok(get('SRS-NAV-001').children.find(c => c.stale && c.citedVersion === '1'), 'SDD-NAV-001 cite une version obsolète');
     assert.ok(get('SRS-NAV-001').tests.find(t => t.id === 'TC-003' && t.stale));
+    // Test réussi mais sur une version obsolète : avertissement (STALE), pas « réussi »
+    assert.strictEqual(get('SRS-NAV-001').tests.find(t => t.id === 'TC-003').status, 'STALE');
+    assert.strictEqual(get('SRS-NAV-001').tests.find(t => t.id === 'TC-001').status, 'PASS');
+    assert.strictEqual(get('SRS-NAV-001').testStatus, 'STALE');
     assert.ok(get('SYS-002').matrix[0].stale);
     const types = {};
     for (const i of r.issues) types[i.type] = (types[i.type] || 0) + 1;
@@ -436,6 +440,13 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     // A-002 : couverte par B-001 et aussi tracée directement par C-002
     assert.deepStrictEqual(get('A-002').children.map(c => `${m.byUid.get(c.uid).id}:${!!c.skip}`), ['B-001:false', 'C-002:true']);
     assert.deepStrictEqual(get('C-002').parents.map(p => p.id), ['A-002']);
+    // Dernier niveau : test réussi sur version obsolète → STALE ; un échec reste plus grave
+    const t = (id, req, v) => ({ key: id, id, name: id, source: 'S', reqs: [req], results: [{ verdict: v, raw: v, source: 'S' }] });
+    const r2 = buildTraceability({ model: m, levels: [{ name: 'Système', documents: ['SYS_*'] }], matrices: [], tests: [t('T1', { id: 'A-001', version: '1' }, 'PASS'), t('T2', { id: 'A-002', version: '1' }, 'PASS'), t('T3', { id: 'A-002', version: '0' }, 'FAIL')] });
+    const a1 = [...r2.reqs.values()].find(q => q.id === 'A-001'), a2 = [...r2.reqs.values()].find(q => q.id === 'A-002');
+    assert.deepStrictEqual([a1.testStatus, a1.tests[0].status, a1.tests[0].verdict], ['STALE', 'STALE', 'PASS']);
+    assert.strictEqual(a2.testStatus, 'FAIL');
+    assert.ok(r2.stats[0].counts.STALE === 1);
   });
 
   test('filtre : « || » entre groupes de conditions', () => {

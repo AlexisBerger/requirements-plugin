@@ -26,9 +26,9 @@ const STATUS_ICON = {
   LINK: ['link', 'charts.blue'], NC: ['error', 'testing.iconFailed'], NA: ['circle-slash', 'disabledForeground'],
   NONE: ['circle-large-outline', 'list.warningForeground'],
   PASS: ['pass-filled', 'testing.iconPassed'], FAIL: ['error', 'testing.iconFailed'], BLOCKED: ['debug-pause', 'charts.orange'],
-  NOT_RUN: ['circle-large-outline', 'testing.iconQueued'], UNTESTED: ['question', 'list.warningForeground'], NA_TEST: ['circle-slash', 'disabledForeground']
+  NOT_RUN: ['circle-large-outline', 'testing.iconQueued'], STALE: ['warning', 'list.warningForeground'], UNTESTED: ['question', 'list.warningForeground'], NA_TEST: ['circle-slash', 'disabledForeground']
 };
-const SHORT = { C: 'C', PC: 'PC', NC: 'NC', NA: 'N/A', TR: 'TR', LINK: 'liée', NONE: 'non couverte', PASS: 'réussi', FAIL: 'échec', BLOCKED: 'bloqué', NOT_RUN: 'non exécuté', UNTESTED: 'non testée', NA_TEST: 'N/A' };
+const SHORT = { C: 'C', PC: 'PC', NC: 'NC', NA: 'N/A', TR: 'TR', LINK: 'liée', NONE: 'non couverte', PASS: 'réussi', STALE: 'réussi sur version obsolète', FAIL: 'échec', BLOCKED: 'bloqué', NOT_RUN: 'non exécuté', UNTESTED: 'non testée', NA_TEST: 'N/A' };
 
 function icon(/** @type {string | null | undefined} */ status) {
   const s = STATUS_ICON[status || ''] || ['circle-outline', undefined];
@@ -237,8 +237,9 @@ class CoverageTreeProvider {
         const link = n.uid ? r.reqs.get(n.uid)?.tests.find((/** @type {any} */ x) => x.key === n.key) : null;
         const it = new vscode.TreeItem(t ? t.name : n.key, n.uid || !t?.reqs.length ? C.None : C.Collapsed);
         it.id = 'ttest:' + n.p + ':' + n.key;
-        const v = t?.verdict || 'NOT_RUN';
-        it.iconPath = icon(t?.verdict ? v : 'NOT_RUN');
+        // Sous une exigence : réussi sur une version obsolète de l'exigence → avertissement
+        const v = link?.status || t?.verdict || 'NOT_RUN';
+        it.iconPath = icon(v);
         it.description = [t?.verdict ? SHORT[v] : 'pas de résultat', link?.stale ? `⚠ v${link.citedVersion}` : '', n.uid ? t?.source : `${t?.reqs.length} exig.`].filter(Boolean).join(' · ');
         if (t) {
           const md = new vscode.MarkdownString(`**${t.name}** — ${t.source}\n\n`);

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.17.0
+- Traçabilité : un test **réussi sur une version obsolète** de l'exigence est affiché en **avertissement** (⚠, couleur d'avertissement) et non plus comme réussi : nouveau statut « Test réussi sur une version obsolète », retenu pour l'exigence s'il n'y a pas de résultat plus grave (échec, bloqué, non exécuté). Visible dans l'arbre, le tableau (pastille, légende, barre de répartition) et l'export CSV.
+
 ## 1.16.0
 - Traçabilité : **export des cas de test Squash TM** (classeur d'export, onglets `TEST_CASES` et `LINK_REQ_TC`) reconnu automatiquement : les exigences vérifiées par chaque cas de test sont lues dans `LINK_REQ_TC` (avant : aucune exigence détectée). Identifiant lu dans le nom de l'exigence, sinon dans sa référence via l'export des exigences Squash (`requirements`, onglet `REQUIREMENT`) ; exigences non reconnues signalées.
 - Lecture des classeurs **Excel 97-2003 (`.xls`)**, format d'export par défaut de Squash TM, pour les tests et les matrices ; le format est déterminé par le contenu (un `.xlsx` nommé `.xls` est accepté).
