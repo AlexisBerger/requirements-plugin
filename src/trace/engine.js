@@ -334,19 +334,21 @@ function buildTraceability(input) {
           /** @type {boolean | null} */ let fromAttr = null;
           if (attr?.none) fromAttr = false;
           else if (attr?.docs) fromAttr = attr.docs.has(d.key);
+          // Une matrice déclarée couvre-t-elle ce couple document parent → document enfant ? Si oui, c'est elle qui
+          // décide de l'applicabilité : le filtre d'applicabilité ne s'applique qu'aux couples sans matrice.
+          const hasMatrix = docMatrices.some(m => (m.childDocs.length || m.childConfigured ? m.childDocs : nextDocs).some(x => x.key === d.key));
+          const filtered = filterNA && !hasMatrix;
           /** @type {boolean | null} */ let applicable = null; let by = '';
-          if (filterNA) { applicable = false; by = `filtre ${lv.applicabilityExpr}`; }
+          if (filtered) { applicable = false; by = `filtre ${lv.applicabilityExpr}`; }
           else if (fromMatrix !== null) { applicable = fromMatrix; by = `matrice : ${matrixBy}`; }
           else if (fromAttr !== null) { applicable = fromAttr; by = `attribut ${attr?.key} = ${attr?.raw}`; }
-          if (!filterNA && fromMatrix !== null && fromAttr !== null && fromMatrix !== fromAttr) {
+          if (!filtered && fromMatrix !== null && fromAttr !== null && fromMatrix !== fromAttr) {
             const src = fromMatrix ? declared[0] : (naRows[0] || excluded[0]);
             pending.push({ type: 'applicability', severity: 'warning', file: src?.file, row: src?.row,
               message: fromAttr
                 ? `${who} est applicable à ${d.name} (${attr?.key} = ${attr?.raw}) mais la matrice la déclare non applicable (${matrixBy}).`
                 : `${who} n'est pas applicable à ${d.name} (${attr?.key} = ${attr?.raw}) mais la matrice la déclare ${matrixBy}.` });
           }
-          // Une matrice déclarée couvre-t-elle ce couple document parent → document enfant ?
-          const hasMatrix = docMatrices.some(m => (m.childDocs.length || m.childConfigured ? m.childDocs : nextDocs).some(x => x.key === d.key));
           let status, source = 'matrix';
           if (applicable === false) status = 'NA';
           else if (declared.length) status = declared.map(x => /** @type {string} */ (x.status)).reduce((a, b) => (RANK[b] > RANK[a] ? b : a));
@@ -356,17 +358,19 @@ function buildTraceability(input) {
             status = kids.some(k => !children.get(k.uid)?.stale) ? 'C' : 'LINK';
           }
           else status = kids.length ? 'LINK' : 'NONE';
-          return { doc: d.key, docName: d.name, applicable, by, status, source, hasMatrix, kids: kids.map(k => k.uid), rows: rows.map(x => matrixLinks.indexOf(x)) };
+          return { doc: d.key, docName: d.name, applicable, by, status, source, hasMatrix, filtered, kids: kids.map(k => k.uid), rows: rows.map(x => matrixLinks.indexOf(x)) };
         });
         const required = targets.filter(t => t.applicable === true);
         const unknown = targets.filter(t => t.applicable === null);
-        let applicable = !filterNA && !(isLeaf ? attrLeaf?.none : attr?.none) && !(targets.length && targets.every(t => t.applicable === false));
+        // Avec des documents enfants, le filtre n'agit que sur les couples sans matrice (déjà pris en compte par cible)
+        const filterApplies = isLeaf || !targets.length ? filterNA : targets.some(t => t.filtered);
+        let applicable = !(isLeaf || !targets.length ? filterNA : false) && !(isLeaf ? attrLeaf?.none : attr?.none) && !(targets.length && targets.every(t => t.applicable === false));
         /** @type {string | null} */ let status = null;
         if (!isLeaf) {
           if (!targets.length) {
             const declared = matrixLinks.map(x => x.status).filter(Boolean);
             status = declared.length ? declared.reduce((a, b) => (RANK[/** @type {string} */ (b)] > RANK[/** @type {string} */ (a)] ? b : a)) : children.size ? 'LINK' : 'NONE';
-          } else if (filterNA || attr?.none) {
+          } else if ((filterNA && targets.every(t => t.filtered)) || attr?.none) {
             // Non applicable par le filtre ou l'attribut : statut constaté, pour information
             const st = targets.map(t => t.rows.map(k => matrixLinks[k].status).filter(x => x && x !== 'NA')).flat();
             status = st.length ? st.reduce((a, b) => (RANK[/** @type {string} */ (b)] > RANK[/** @type {string} */ (a)] ? b : a)) : children.size ? 'LINK' : 'NA';
@@ -390,7 +394,7 @@ function buildTraceability(input) {
         }
         const info = {
           uid, id: r.id, version: r.version, title: r.title, doc: doc.key, docName: doc.name, level: i, applicable,
-          applicability: filterNA ? `filtre ${lv.applicabilityExpr}` : (isLeaf ? attrLeaf : attr) && !(isLeaf ? attrLeaf : attr)?.ignored ? `${(isLeaf ? attrLeaf : attr)?.key} = ${(isLeaf ? attrLeaf : attr)?.raw}` : '',
+          applicability: filterApplies ? `filtre ${lv.applicabilityExpr}` : (isLeaf ? attrLeaf : attr) && !(isLeaf ? attrLeaf : attr)?.ignored ? `${(isLeaf ? attrLeaf : attr)?.key} = ${(isLeaf ? attrLeaf : attr)?.raw}` : '',
           status, matrix: matrixLinks, targets,
           children: [...[...children.values()].map(c => ({ ...c, via: [...c.via], level: i + 1 })), ...deep.filter(d => !children.has(d.uid))],
           tests: tlinks, testStatus, isLeaf, issues: /** @type {Issue[]} */ ([])
@@ -422,7 +426,7 @@ function buildTraceability(input) {
             if (x.status === 'NC') add({ type: 'non-compliant', severity: 'warning', message: `${who} déclarée non conforme (NC)${forDocs} dans ${x.name}.`, file: x.file, row: x.row });
             if (x.status === 'PC') add({ type: 'partial', severity: 'info', message: `${who} partiellement conforme (PC)${forDocs} dans ${x.name}.`, file: x.file, row: x.row });
             if (x.status === 'TR') add({ type: 'transferred', severity: 'info', message: `${who} transférée (TR)${forDocs} dans ${x.name}.`, file: x.file, row: x.row });
-            if ((filterNA || attr?.none) && (x.status === 'C' || x.status === 'PC')) add({ type: 'applicability', severity: 'info', message: `${who} n'est pas applicable (${info.applicability}) mais est déclarée ${STATUS_LABEL[x.status]} dans ${x.name}.`, file: x.file, row: x.row });
+            if (attr?.none && (x.status === 'C' || x.status === 'PC')) add({ type: 'applicability', severity: 'info', message: `${who} n'est pas applicable (${info.applicability}) mais est déclarée ${STATUS_LABEL[x.status]} dans ${x.name}.`, file: x.file, row: x.row });
           }
           if (deep.length) add({ type: 'skip-level', severity: 'info',
             message: `${who} est tracée directement par ${[...new Set(deep.map(d => `${model.byUid.get(d.uid)?.id} (${levels[d.level].name})`))].join(', ')}, sans passer par le niveau ${target}.` });

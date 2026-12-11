@@ -224,7 +224,7 @@ Commande **Traçabilité : Créer la configuration** : génère le fichier à pa
 - **Applicabilité, entre chaque document parent et chaque document enfant** : une exigence n'a à être couverte que par les documents enfants auxquels elle s'applique. Elle est déterminée par :
   - la **matrice de compliance** : statut `N/A` → non applicable aux documents enfants de cette matrice ; une ligne dont la colonne **exigence enfant** ne cite que des exigences de certains documents → non applicable aux autres documents de la matrice ; tout autre statut → applicable ;
   - un **attribut de l'exigence parent** (`applicabilityAttribute`, ex. `Applicabilité : Navigation, IHM`) : `Oui` / `Non`, ou la liste des documents enfants concernés (nom, famille ou `alias` du document) ;
-  - un filtre (`applicability`, syntaxe du filtre par attributs) : non applicable à tous les documents enfants.
+  - un filtre (`applicability`, syntaxe du filtre par attributs) : non applicable aux documents enfants **sans matrice déclarée** ; pour un document enfant couvert par une matrice, c'est la matrice qui décide (statut N/A pour exclure une exigence).
 
   La matrice l'emporte sur l'attribut ; un désaccord entre les deux est signalé.
 - **Sans matrice** entre un document et un document enfant, la compliance découle de la **traçabilité définie dans le document enfant** : une exigence citée (dans sa version courante) par une exigence enfant est conforme (C), affichée « traçabilité » dans la colonne des statuts de matrice. Citée seulement dans une version obsolète : simple lien (« Liée ») et avertissement. Dès qu'une matrice est déclarée pour ce couple de documents, c'est elle qui fait foi (`"complianceWithoutMatrix": false` pour revenir au simple lien).
@@ -265,7 +265,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 75 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
+- `npm test` : 76 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

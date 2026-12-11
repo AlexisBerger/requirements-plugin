@@ -62,7 +62,7 @@
           },
           "applicability": {
             "type": "string",
-            "description": "Filtre d'applicabilité des exigences du niveau (syntaxe du filtre par attributs, ex. « Statut != Supprimé ») : une exigence qui n'y répond pas n'est applicable à aucun document enfant."
+            "description": "Filtre d'applicabilité des exigences du niveau (syntaxe du filtre par attributs, ex. « Allocation ~ BACK ») : une exigence qui n'y répond pas n'est pas applicable aux documents enfants SANS matrice déclarée. Pour un document enfant couvert par une matrice, la matrice décide (N/A)."
           },
           "allVersions": {
             "type": "boolean",
@@ -78,7 +78,7 @@
     },
     "applicability": {
       "type": "string",
-      "description": "Filtre d'applicabilité par défaut pour tous les niveaux."
+      "description": "Filtre d'applicabilité par défaut pour tous les niveaux (ne s'applique pas aux couples de documents reliés par une matrice)."
     },
     "checkVersions": {
       "type": "boolean",

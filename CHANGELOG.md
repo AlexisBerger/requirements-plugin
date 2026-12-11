@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.23.0
+- Traçabilité : le filtre d'applicabilité (`applicability`, par niveau ou par défaut) ne s'applique plus aux documents enfants **reliés par une matrice** : la matrice décide de l'applicabilité (N/A pour exclure). Plus d'incohérence « non applicable (filtre) mais déclarée C / citée » pour ces documents. Le filtre reste actif pour les documents enfants sans matrice.
+
 ## 1.22.1
 - Retour arrière du changement de la 1.20.0 : un attribut placé **avant** le texte de l'exigence n'est plus reconnu ; la première ligne du corps reste du texte (comportement antérieur). Les attributs se placent après le texte.
 

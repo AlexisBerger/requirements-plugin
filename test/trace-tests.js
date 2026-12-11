@@ -622,6 +622,34 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.ok([...r.reqs.values()].find(q => q.id === 'P-002').issues.some(i => i.type === 'status-contradiction' && i.row === 3 && i.file === 'm.xlsx'), 'ouvre la ligne de la matrice');
   });
 
+  test('traçabilité : le filtre d\'applicabilité ne s\'applique pas aux documents qui ont une matrice', () => {
+    const m = new SpecModel();
+    m.options = { ...DEFAULT_OPTIONS };
+    m.setSpec('p', { name: 'SYS_v1.docx', path: '/x/SYS_v1.docx', text: ['[P-001/1] (Un)\nTexte.\nAllocation : FRONT\n[ReqEnd]', '[P-002/1] (Deux)\nTexte.\nAllocation : BACK\n[ReqEnd]'].join('\n') });
+    m.setSpec('a', { name: 'SRS_Front_v1.docx', path: '/x/SRS_Front_v1.docx', text: '[F-001/1] (F)\nCouvre P-001.\n[ReqEnd]' });
+    m.setSpec('b', { name: 'SRS_Back_v1.docx', path: '/x/SRS_Back_v1.docx', text: '[B-001/1] (B)\nCouvre P-001 et P-002.\n[ReqEnd]' });
+    m.rebuild();
+    const matrix = { entries: [{ parentId: 'P-001', status: 'C', rawStatus: 'C', childIds: [], extra: {}, row: 2, sheet: 'F' }], columns: {}, warnings: [] };
+    const r = buildTraceability({ model: m, applicability: 'Allocation ~ BACK',
+      levels: [{ name: 'Système', documents: ['SYS_*'] }, { name: 'Logiciel', documents: ['SRS_*'] }],
+      matrices: [{ file: 'm.xlsx', name: 'm.xlsx', child: 'SRS_Front*', matrix: /** @type {any} */ (matrix) }], tests: [] });
+    const get = id => [...r.reqs.values()].find(q => q.id === id);
+    const tg = id => get(id).targets.map(t => `${t.docName.slice(4, 8)}=${t.applicable}:${t.status}`).join(' ');
+    // P-001 (FRONT) : exclue par le filtre côté Back (pas de matrice), mais Front a une matrice qui la déclare C
+    assert.strictEqual(tg('P-001'), 'Back=false:NA Fron=true:C');
+    assert.strictEqual(get('P-001').applicable, true);
+    assert.strictEqual(get('P-001').status, 'C');
+    const msgs = get('P-001').issues.map(i => i.message);
+    assert.ok(!msgs.some(x => /Front/.test(x) && /filtre/.test(x)), msgs.join('\n'));
+    assert.ok(msgs.some(x => /n'est pas applicable à SRS_Back_v1\.docx \(filtre Allocation ~ BACK\) mais est citée par B-001/.test(x)), 'filtre toujours actif sans matrice');
+    // P-002 (BACK) : absente de la matrice Front → signalée ; Back sans matrice → par traçabilité
+    assert.strictEqual(tg('P-002'), 'Back=null:C Fron=null:NONE');
+    assert.ok(get('P-002').issues.some(i => i.type === 'matrix-missing'));
+    // Sans matrice nulle part : le filtre s'applique partout
+    const r2 = buildTraceability({ model: m, applicability: 'Allocation ~ BACK', levels: [{ name: 'Système', documents: ['SYS_*'] }, { name: 'Logiciel', documents: ['SRS_*'] }], matrices: [], tests: [] });
+    assert.strictEqual([...r2.reqs.values()].find(q => q.id === 'P-001').applicable, false);
+  });
+
   // ----------------------------------------------------------------- vues dans VS Code (simulé)
   const waitTrace = async trace => {
     for (let i = 0; i < 400 && (!trace.result || trace.loading); i++) await new Promise(r => setTimeout(r, 25));
