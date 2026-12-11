@@ -650,6 +650,28 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.strictEqual([...r2.reqs.values()].find(q => q.id === 'P-001').applicable, false);
   });
 
+  test('traçabilité : règles d\'applicabilité sans matrice (sans filtre : tout applicable ; avec filtre : hors filtre non applicable)', () => {
+    const m = new SpecModel();
+    m.options = { ...DEFAULT_OPTIONS };
+    m.setSpec('p', { name: 'SYS_v1.docx', path: '/x/SYS_v1.docx', text: '[P-001/1] (Un)\nTexte.\nAllocation : FRONT\n[ReqEnd]\n[P-002/1] (Deux)\nTexte.\nAllocation : BACK\n[ReqEnd]\n[P-003/1] (Trois)\nTexte.\n[ReqEnd]' });
+    m.setSpec('a', { name: 'SRS_A_v1.docx', path: '/x/SRS_A_v1.docx', text: '[A-001/1] (A)\nCouvre P-001.\nAllocation : BACK\n[ReqEnd]\n[A-002/1] (A2)\nTexte.\n[ReqEnd]' });
+    m.setSpec('b', { name: 'SRS_B_v1.docx', path: '/x/SRS_B_v1.docx', text: '[B-001/1] (B)\nCouvre P-002.\n[ReqEnd]' });
+    m.setSpec('t', { name: 'SDD_v1.docx', path: '/x/SDD_v1.docx', text: '[D-001/1] (D)\nCouvre A-001.\n[ReqEnd]' });
+    m.rebuild();
+    const L = [{ name: 'S', documents: ['SYS_*'] }, { name: 'L', documents: ['SRS_*'] }, { name: 'C', documents: ['SDD_*'] }];
+    const appl = r => Object.fromEntries([...r.reqs.values()].map(q => [q.id, q.applicable]));
+    // Ni matrice ni filtre : toutes les exigences sont applicables
+    assert.ok(Object.values(appl(buildTraceability({ model: m, levels: L, matrices: [], tests: [] }))).every(Boolean));
+    // Ni matrice, filtre par défaut : les exigences hors filtre ne sont pas applicables, à tous les niveaux
+    assert.deepStrictEqual(appl(buildTraceability({ model: m, levels: L, applicability: 'Allocation ~ BACK', matrices: [], tests: [] })),
+      { 'P-001': false, 'P-002': true, 'P-003': false, 'A-001': true, 'A-002': false, 'B-001': false, 'D-001': false });
+    // Filtre déclaré sur un seul niveau : les autres niveaux restent entièrement applicables
+    assert.deepStrictEqual(appl(buildTraceability({ model: m, levels: [{ ...L[0], applicability: 'Allocation ~ BACK' }, L[1], L[2]], matrices: [], tests: [] })),
+      { 'P-001': false, 'P-002': true, 'P-003': false, 'A-001': true, 'A-002': true, 'B-001': true, 'D-001': true });
+    // Raison affichée
+    assert.strictEqual([...buildTraceability({ model: m, levels: L, applicability: 'Allocation ~ BACK', matrices: [], tests: [] }).reqs.values()].find(q => q.id === 'P-003').applicability, 'filtre Allocation ~ BACK');
+  });
+
   // ----------------------------------------------------------------- vues dans VS Code (simulé)
   const waitTrace = async trace => {
     for (let i = 0; i < 400 && (!trace.result || trace.loading); i++) await new Promise(r => setTimeout(r, 25));
