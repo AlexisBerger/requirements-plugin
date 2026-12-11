@@ -605,6 +605,24 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.deepStrictEqual(reqs.map(r => matchesFilter(r, f)), [true, false, true]);
   });
 
+  test('traçabilité : attribut d\'applicabilité sans nom de document (« 1.0 ») ignoré', () => {
+    const m = new SpecModel();
+    m.options = { ...DEFAULT_OPTIONS };
+    m.setSpec('p', { name: 'SYS_v1.pdf', path: '/x/SYS_v1.pdf', text: ['[SYS-1/1] (Un)', 'Le système doit X.', 'Allocation : FRONT;', 'BACK;', 'Product Version Applicability : 1.0', '[ReqEnd]',
+      '[SYS-2/1] (Deux)', 'Le système doit Y.', 'Allocation : FRONT;', 'Product Version Applicability : 1.0', '[ReqEnd]'].join('\n') });
+    m.setSpec('c', { name: 'SOFT_v1.pdf', path: '/x/SOFT_v1.pdf', text: '[SOFT-1/1] (S)\nCouvre SYS-1 et SYS-2.\n[ReqEnd]' });
+    m.rebuild();
+    const r = buildTraceability({ model: m, applicabilityAttribute: 'Product Version Applicability',
+      levels: [{ name: 'Système', documents: ['SYS_*'], applicability: 'Allocation ~ BACK || Req Allocation ~ BACK' }, { name: 'Logiciel', documents: ['SOFT_*'] }], matrices: [], tests: [] });
+    const get = id => [...r.reqs.values()].find(q => q.id === id);
+    // « 1.0 » ne désigne aucun document : pas de « non applicable » à cause de l'attribut
+    assert.deepStrictEqual([get('SYS-1').applicable, get('SYS-1').status, get('SYS-1').applicability], [true, 'C', '']);
+    assert.ok(get('SYS-1').issues.some(i => i.type === 'applicability' && /ne désigne aucun document.*attribut ignoré/.test(i.message)));
+    // Le filtre reste appliqué : SYS-2 (FRONT seulement) n'est pas applicable mais est citée
+    assert.deepStrictEqual([get('SYS-2').applicable, get('SYS-2').applicability], [false, 'filtre Allocation ~ BACK || Req Allocation ~ BACK']);
+    assert.ok(get('SYS-2').issues.some(i => /n'est pas applicable à SOFT_v1\.pdf \(filtre .*\) mais est citée par SOFT-1/.test(i.message)));
+  });
+
   // ----------------------------------------------------------------- vues dans VS Code (simulé)
   const waitTrace = async trace => {
     for (let i = 0; i < 400 && (!trace.result || trace.loading); i++) await new Promise(r => setTimeout(r, 25));

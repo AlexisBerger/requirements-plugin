@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.21.1
+- Traçabilité : un attribut d'applicabilité dont la valeur ne désigne aucun document enfant ni Oui / Non (ex. `Product Version Applicability : 1.0`) est **ignoré** (avertissement) au lieu de rendre l'exigence non applicable à tous les documents.
+- Création de la configuration : `applicabilityAttribute` n'est proposé que pour un attribut dont les valeurs sont des Oui / Non ou des noms de documents.
+
 ## 1.21.0
 - Tableau de couverture : la **zone des documents** (chaîne des niveaux) est **redimensionnable** — séparateur à glisser entre les documents et le tableau, bouton « Documents (n) » pour la replier / l'afficher, double-clic pour revenir à la taille automatique (au plus 38 % de la hauteur). Taille et état conservés. La zone défile si elle contient beaucoup de documents.
 

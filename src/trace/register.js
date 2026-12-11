@@ -172,7 +172,19 @@ async function scaffold(trace, index) {
   // Exports d'exécution de campagne Squash (EXPORT_CPG_<format>_<campagne>_<date>_<heure>.csv) : un motif par dossier
   const campaigns = [...new Set(sheets.filter(f => /\.(csv|xlsx|xls)$/i.test(f) && isCampaign(f)).map(f => (path.posix.dirname(f) === '.' ? '' : path.posix.dirname(f) + '/') + (/^EXPORT_CPG_/i.test(path.basename(f)) ? 'EXPORT_CPG_*' + path.extname(f) : path.basename(f))))].map(files => ({ files }));
   // Attribut d'applicabilité : premier attribut des exigences dont le nom évoque l'applicabilité
-  const applicabilityKey = specs.flatMap(sp => sp.requirements.flatMap(r => r.attributes.map(a => a.key))).find(k => /applicab/i.test(k)) || '';
+  // Seulement si ses valeurs sont des Oui / Non ou des noms de documents (pas « Product Version Applicability = 1.0 »)
+  const famWords = [...fam.keys()].flatMap(f => f.split(/[^a-z0-9]+/i)).filter(w => w.length >= 2).map(w => w.toLowerCase());
+  const looksLikeApplicability = (/** @type {string} */ v) => {
+    const t = v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[;,.]+\s*$/, '').trim();
+    return /^(oui|non|yes|no|n\/?a|tous|toutes|all|aucun|none|x|sans objet)$/.test(t) || t.split(/[\s,;\/|+]+/).some(w => famWords.includes(w));
+  };
+  /** @type {Map<string, { n: number, ok: number }>} */ const keyStats = new Map();
+  for (const sp of specs) for (const r of sp.requirements) for (const a of r.attributes) if (/applicab/i.test(a.key)) {
+    const st = keyStats.get(a.key) || { n: 0, ok: 0 };
+    st.n++; if (looksLikeApplicability(a.value)) st.ok++;
+    keyStats.set(a.key, st);
+  }
+  const applicabilityKey = [...keyStats.entries()].filter(([, st]) => st.ok * 2 >= st.n).sort((a, b) => b[1].n - a[1].n)[0]?.[0] || '';
   return {
     levels: levels.length ? levels : [{ name: 'Système', documents: ['SYS_*.docx'] }],
     applicabilityAttribute: applicabilityKey,

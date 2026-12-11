@@ -55,7 +55,7 @@ const norm = (/** @type {string} */ s) => fold(s).replace(/[^a-z0-9]+/g, ' ').tr
  * Applicabilité déclarée par un attribut de l'exigence parent.
  * @param {Requirement} r @param {string} key nom de l'attribut
  * @param {{ doc: Spec, alias: string[] }[]} targets documents du niveau suivant
- * @returns {null | { all?: boolean, none?: boolean, docs?: Set<string>, unknown?: string[], raw: string, key: string }}
+ * @returns {null | { all?: boolean, none?: boolean, ignored?: boolean, docs?: Set<string>, unknown?: string[], raw: string, key: string }}
  */
 function attributeApplicability(r, key, targets) {
   const a = r.attributes.find(x => fold(x.key) === fold(key));
@@ -74,6 +74,8 @@ function attributeApplicability(r, key, targets) {
     for (const h of hit) docs.add(h.doc.key);
     if (!hit.length) unknown.push(raw);
   }
+  // Aucune valeur ne désigne un document enfant (ex. « 1.0 ») : l'attribut ne dit rien de l'applicabilité par document
+  if (!docs.size) return { ignored: true, unknown, raw: a.value, key: a.key };
   return { docs, unknown, raw: a.value, key: a.key };
 }
 
@@ -388,7 +390,7 @@ function buildTraceability(input) {
         }
         const info = {
           uid, id: r.id, version: r.version, title: r.title, doc: doc.key, docName: doc.name, level: i, applicable,
-          applicability: filterNA ? `filtre ${lv.applicabilityExpr}` : (isLeaf ? attrLeaf : attr) ? `${(isLeaf ? attrLeaf : attr)?.key} = ${(isLeaf ? attrLeaf : attr)?.raw}` : '',
+          applicability: filterNA ? `filtre ${lv.applicabilityExpr}` : (isLeaf ? attrLeaf : attr) && !(isLeaf ? attrLeaf : attr)?.ignored ? `${(isLeaf ? attrLeaf : attr)?.key} = ${(isLeaf ? attrLeaf : attr)?.raw}` : '',
           status, matrix: matrixLinks, targets,
           children: [...[...children.values()].map(c => ({ ...c, via: [...c.via], level: i + 1 })), ...deep.filter(d => !children.has(d.uid))],
           tests: tlinks, testStatus, isLeaf, issues: /** @type {Issue[]} */ ([])
@@ -398,7 +400,8 @@ function buildTraceability(input) {
         const target = next ? `« ${next.name} »` : input.testsName || 'les tests';
         const ids = (/** @type {string[]} */ uids) => uids.map(u => model.byUid.get(u)?.id).join(', ');
         for (const is of pending) add(is);
-        if (attr?.unknown?.length) add({ type: 'applicability', severity: 'warning', message: `${who} : ${attr.key} = « ${attr.raw} » — ${attr.unknown.map(x => `« ${x} »`).join(', ')} ne correspond à aucun document du niveau ${target}.` });
+        if (attr?.ignored) add({ type: 'applicability', severity: 'warning', message: `${who} : ${attr.key} = « ${attr.raw} » ne désigne aucun document du niveau ${target} (ni Oui / Non) : attribut ignoré pour l'applicabilité — vérifiez « applicabilityAttribute » dans la configuration.` });
+        else if (attr?.unknown?.length) add({ type: 'applicability', severity: 'warning', message: `${who} : ${attr.key} = « ${attr.raw} » — ${attr.unknown.map(x => `« ${x} »`).join(', ')} ne correspond à aucun document du niveau ${target}.` });
 
         if (!isLeaf) {
           const multi = targets.length > 1;
