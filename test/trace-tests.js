@@ -701,6 +701,37 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.strictEqual([...r4.reqs.values()].find(q => q.id === 'P-001').applicable, true, 'filtre par défaut : la matrice décide');
   });
 
+  test('traçabilité : N/A dans la matrice pour une exigence que le filtre rend applicable', () => {
+    const m = new SpecModel();
+    m.options = { ...DEFAULT_OPTIONS };
+    m.setSpec('p', { name: 'SYS_v1.docx', path: '/x/SYS_v1.docx', text: '[P-001/1] (Un)\nTexte.\nAllocation : BACK\n[ReqEnd]\n[P-002/1] (Deux)\nTexte.\nAllocation : FRONT\n[ReqEnd]' });
+    m.setSpec('c', { name: 'SRS_v1.docx', path: '/x/SRS_v1.docx', text: '[C-001/1] (C)\nTexte.\n[ReqEnd]' });
+    m.rebuild();
+    const e = (id, st, row) => ({ parentId: id, status: st, rawStatus: st === 'NA' ? 'N/A' : st, childIds: [], extra: {}, row, sheet: 'F' });
+    const mats = [{ file: 'm.xlsx', name: 'm.xlsx', child: 'SRS_*', matrix: /** @type {any} */ ({ entries: [e('P-001', 'NA', 2), e('P-002', 'NA', 3)], columns: {}, warnings: [] }) }];
+    for (const where of ['level', 'default']) {
+      const levels = [{ name: 'S', documents: ['SYS_*'], ...(where === 'level' ? { applicability: 'Allocation ~ BACK' } : {}) }, { name: 'L', documents: ['SRS_*'] }];
+      const r = buildTraceability({ model: m, levels, ...(where === 'default' ? { applicability: 'Allocation ~ BACK' } : {}), matrices: mats, tests: [] });
+      const p1 = [...r.reqs.values()].find(q => q.id === 'P-001'), p2 = [...r.reqs.values()].find(q => q.id === 'P-002');
+      assert.deepStrictEqual([p1.applicable, p1.status, p1.targets[0].status], [false, 'NA', 'NA'], where);
+      assert.ok(p1.issues.some(i => i.type === 'applicability' && i.row === 2 && /applicable selon le filtre Allocation ~ BACK mais est déclarée N\/A pour SRS_v1\.docx dans m\.xlsx \(ligne 2\)/.test(i.message)), where);
+      assert.ok(!p2.issues.some(i => /applicable selon le filtre/.test(i.message)), 'hors filtre et N/A : cohérent');
+    }
+  });
+
+  test('extraction : en-têtes de page PDF dont le texte apparaît aussi dans le corps de quelques pages', async () => {
+    const pdf = path.join(__dirname, 'fixtures', 'header_body.pdf');
+    for (const ignorePages of ['', '1-2']) {
+      const t = await extractText(pdf, { vendorDir: VENDOR, pdfEngine: 'pdfjs', ignorePages, ignoreHeadersFooters: true });
+      const lines = t.split('\n').map(l => l.trim());
+      assert.ok(!lines.some(l => /^Page : \d+\/40$/.test(l)), 'numéro de page « Page : n/N »');
+      // « Monprojet » et « . » : en-tête sur 40 pages (paysage compris), dans le corps de 1 ou 2 pages seulement
+      assert.ok(lines.filter(l => l === 'Monprojet').length <= 2 && lines.filter(l => l === '.').length <= 1, JSON.stringify(lines.filter(l => l === 'Monprojet' || l === '.')));
+      const reqs = require('../src/core/parser').parseRequirements(t, compileOptions(DEFAULT_OPTIONS)).requirements;
+      assert.ok(reqs.length > 100 && reqs.every(r => !/Monprojet|Page :/.test(r.text + r.attributes.map(a => a.value).join(' '))), 'aucun en-tête dans les exigences');
+    }
+  });
+
   // ----------------------------------------------------------------- vues dans VS Code (simulé)
   const waitTrace = async trace => {
     for (let i = 0; i < 400 && (!trace.result || trace.loading); i++) await new Promise(r => setTimeout(r, 25));

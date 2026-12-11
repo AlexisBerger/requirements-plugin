@@ -362,6 +362,11 @@ function buildTraceability(input) {
           if (filtered) { applicable = false; by = filterLabel; }
           else if (fromMatrix !== null) { applicable = fromMatrix; by = `matrice : ${matrixBy}`; }
           else if (fromAttr !== null) { applicable = fromAttr; by = `attribut ${attr?.key} = ${attr?.raw}`; }
+          // Filtre d'applicabilité déclaré et satisfait, mais N/A dans la matrice : non applicable (la matrice fait foi), signalé
+          if (df?.filter && !filterNA && !declared.length && naRows.length) {
+            pending.push({ type: 'applicability', severity: 'warning', file: naRows[0].file, row: naRows[0].row,
+              message: `${who} est applicable selon le filtre ${df.expr} mais est déclarée N/A pour ${d.name} dans ${naRows[0].name} (ligne ${naRows[0].row}) : considérée non applicable.` });
+          }
           if (!filtered && fromMatrix !== null && fromAttr !== null && fromMatrix !== fromAttr) {
             const src = fromMatrix ? declared[0] : (naRows[0] || excluded[0]);
             pending.push({ type: 'applicability', severity: 'warning', file: src?.file, row: src?.row,

@@ -14,7 +14,9 @@
  *      en-têtes de plusieurs lignes) ;
  *    - sans positions (pdftotext) : on examine les ZONE premières et dernières lignes de chaque page,
  *      même critère de répétition, au même rang ;
- *    - un texte qui apparaît aussi dans le corps d'une page (hors bandes) n'est jamais un en-tête ;
+ *    - un texte qui apparaît aussi souvent dans le corps des pages (hors bandes) : sur au moins la moitié
+ *      autant de pages que dans la bande, c'est un contenu, pas un en-tête (un en-tête « Monprojet » reste un
+ *      en-tête même si le nom du projet figure seul sur une ligne de quelques pages) ;
  *    - un numéro de page seul (« 3 », « Page 3 / 12 », « - 3 - ») dans la bande est toujours retiré.
  * Les lignes qui correspondent à un marqueur d'exigence (`protect`) ne sont jamais retirées.
  */
@@ -34,7 +36,7 @@ function normalizeLine(/** @type {string} */ l) {
   return l.trim().replace(/\s+/g, ' ').replace(/\d+/g, '#').toLowerCase();
 }
 
-const PAGE_NUMBER = /^(?:[-–—]\s*)?(?:(?:page|p\.|pg\.?)\s*)?(?:#|[ivxlc]+)(?:\s*(?:\/|sur|of|de)\s*#)?(?:\s*[-–—])?$/;
+const PAGE_NUMBER = /^(?:[-–—]\s*)?(?:(?:page|p\.|pg\.?)\s*(?:[:.]|n°|no)?\s*)?(?:#|[ivxlc]+)(?:\s*(?:\/|sur|of|de)\s*#)?(?:\s*[-–—])?$/;
 
 /**
  * @param {(Page | string)[]} input pages (objets avec positions, ou texte brut d'une page)
@@ -63,7 +65,8 @@ function removeHeadersFooters(input, opts = {}) {
     const threshold = Math.max(2, Math.ceil(nPages * SHARE));
     /** @type {Map<string, Set<number>>} */ const seen = new Map();
     // Textes présents dans le corps des pages (hors bandes / zones examinées) : ce sont des contenus, pas des en-têtes
-    /** @type {Set<string>} */ const inBody = new Set();
+    /** @type {Map<string, Set<number>>} */ const inBody = new Map();
+    const body = (/** @type {string} */ t, /** @type {number} */ p) => { const n = normalizeLine(t); if (!inBody.has(n)) inBody.set(n, new Set()); /** @type {Set<number>} */ (inBody.get(n)).add(p); };
     /** @type {{ line: PageLine, keys: string[], pageNumber: boolean }[][]} */
     const cands = pages.map((pg, p) => {
       const lines = pg.lines.filter(l => l.text.trim() && !isProtected(l.text));
@@ -73,14 +76,14 @@ function removeHeadersFooters(input, opts = {}) {
         for (const l of lines) {
           const top = /** @type {number} */ (l.top);
           const zone = top <= BAND ? 'h' : top >= 1 - BAND ? 'f' : '';
-          if (!zone) { inBody.add(normalizeLine(l.text)); continue; }
+          if (!zone) { body(l.text, p); continue; }
           const dist = zone === 'h' ? /** @type {number} */ (l.fromTop) : /** @type {number} */ (l.fromBottom);
           const b = Math.round(dist / BUCKET), n = normalizeLine(l.text);
           out.push({ line: l, keys: [b - 1, b, b + 1].map(x => `${zone}|${x}|${n}`), pageNumber: PAGE_NUMBER.test(n) });
         }
       } else {
         const k = Math.min(ZONE, lines.length);
-        for (let r = k; r < lines.length - k; r++) inBody.add(normalizeLine(lines[r].text));
+        for (let r = k; r < lines.length - k; r++) body(lines[r].text, p);
         for (let r = 0; r < k; r++) {
           const top = lines[r], bottom = lines[lines.length - 1 - r];
           out.push({ line: top, keys: [`h${r}|${normalizeLine(top.text)}`], pageNumber: r === 0 && PAGE_NUMBER.test(normalizeLine(top.text)) });
@@ -99,7 +102,8 @@ function removeHeadersFooters(input, opts = {}) {
       for (const c of list) {
         /** @type {Set<number>} */ const pagesSeen = new Set();
         for (const k of c.keys) for (const p of seen.get(k) || []) pagesSeen.add(p);
-        if (c.pageNumber || (nPages >= 2 && pagesSeen.size >= threshold && !inBody.has(normalizeLine(c.line.text)))) drop.add(c.line);
+        const bodyPages = inBody.get(normalizeLine(c.line.text))?.size || 0;
+        if (c.pageNumber || (nPages >= 2 && pagesSeen.size >= threshold && bodyPages * 2 < pagesSeen.size)) drop.add(c.line);
       }
     }
   }

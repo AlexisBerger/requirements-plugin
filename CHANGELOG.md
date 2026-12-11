@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.25.0
+- Traçabilité : exigence **applicable selon le filtre** mais **N/A dans la matrice** → couverture « Non applicable » (la matrice fait foi) et incohérence « applicabilité » avec la matrice et la ligne.
+- PDF : en-têtes / pieds de page mieux retirés — un texte d'en-tête (« Monprojet », « . ») qui apparaît aussi seul dans le corps de quelques pages reste reconnu comme en-tête (il n'est considéré comme contenu que s'il figure dans le corps d'au moins la moitié autant de pages) ; « Page : 50/500 » reconnu comme numéro de page.
+
 ## 1.24.1
 - Tableau de couverture : la règle d'applicabilité (filtre, attribut) s'affiche dans l'**info-bulle** du statut de couverture (souligné en pointillés) au lieu d'une ligne sous le statut.
 
