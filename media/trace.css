@@ -1,6 +1,6 @@
 body { display: flex; flex-direction: column; overflow: hidden; }
 #app { display: flex; flex-direction: column; height: 100vh; }
-header { padding: 10px 14px 6px; border-bottom: 1px solid var(--vscode-panel-border, #333); background: var(--vscode-sideBar-background, transparent); }
+header { padding: 4px 14px 6px; border-bottom: 1px solid var(--vscode-panel-border, #333); background: var(--vscode-sideBar-background, transparent); }
 .empty { padding: 30px; text-align: center; color: var(--vscode-descriptionForeground, #999); }
 
 /* Chaîne de traçabilité */
@@ -73,3 +73,15 @@ a.req .ver { color: var(--vscode-descriptionForeground, #999); }
 a.req.skip { font-style: italic; text-decoration: underline dotted; }
 a.req.skip::after { content: ' ⤵'; font-style: normal; opacity: .7; }
 a.test.v-STALE { color: var(--vscode-editorWarning-foreground, #cca700); }
+
+/* Zone des documents redimensionnable */
+.ov { overflow: auto; padding: 10px 14px 0; flex: none; background: var(--vscode-sideBar-background, transparent); }
+.ov.collapsed { display: none; }
+.splitter { flex: none; display: flex; align-items: center; gap: 8px; height: 18px; padding: 0 14px; cursor: row-resize; user-select: none;
+  border-top: 1px solid var(--vscode-panel-border, #333); background: var(--vscode-sideBar-background, transparent); }
+.splitter:hover, body.resizing .splitter { background: var(--vscode-list-hoverBackground, rgba(127,127,127,.15)); }
+.splitter .grip { flex: 1; height: 4px; border-top: 1px dotted var(--vscode-descriptionForeground, #888); border-bottom: 1px dotted var(--vscode-descriptionForeground, #888); opacity: .5; }
+.splitter .fold { font-size: 11px; padding: 0 6px; line-height: 15px; cursor: pointer; background: none; border: none; color: var(--vscode-descriptionForeground, #999); }
+.splitter .fold:hover { color: var(--vscode-foreground, #ccc); }
+body.resizing, body.resizing * { cursor: row-resize !important; user-select: none !important; }
+#tablewrap { min-height: 120px; }

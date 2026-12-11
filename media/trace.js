@@ -6,6 +6,9 @@
   const saved = vscode.getState() || {};
   let D = null;
   let statusFilter = new Set(saved.statusFilter || []);   // vide = tous
+  // Zone des documents (chaîne des niveaux) : hauteur choisie par l'utilisateur (null = automatique), repliée ou non
+  let ovHeight = typeof saved.ovHeight === 'number' ? saved.ovHeight : null;
+  let ovCollapsed = !!saved.ovCollapsed;
   let query = '';
   let filterUids = null, filterError = '', expr = '';
 
@@ -26,7 +29,7 @@
   /** Statut affiché d'une ligne (non applicable → N/A). */
   const keyOf = r => r.applicable ? r.status : (r.isLeaf ? 'NA_TEST' : 'NA');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const persist = () => vscode.setState({ statusFilter: [...statusFilter] });
+  const persist = () => vscode.setState({ statusFilter: [...statusFilter], ovHeight, ovCollapsed });
 
   window.addEventListener('message', e => {
     const m = e.data;
@@ -126,9 +129,17 @@
     const leaf = D.rows.length && D.rows[0].isLeaf;
     const sel = D.levels.flatMap(l => l.docs).find(d => d.key === D.selected);
     const scroll = document.getElementById('tablewrap')?.scrollTop || 0;
+    const ovScroll = document.getElementById('ov')?.scrollTop || 0;
+    const docCount = D.levels.reduce((a, l) => a + l.docs.length, 0);
     app.innerHTML = `
-      <header>
+      <div id="ov" class="ov${ovCollapsed ? ' collapsed' : ''}" style="${ovCollapsed ? '' : ovHeight !== null ? `height:${ovHeight}px` : 'max-height:38vh'}">
         ${overview()}
+      </div>
+      <div id="splitter" class="splitter${ovCollapsed ? ' collapsed' : ''}" title="Glisser pour redimensionner la zone des documents · double-clic : taille automatique">
+        <button id="fold" class="fold" title="${ovCollapsed ? 'Afficher' : 'Replier'} la zone des documents">${ovCollapsed ? '▼' : '▲'} Documents (${docCount})</button>
+        <span class="grip"></span>
+      </div>
+      <header>
         <div class="toolbar">
           <span class="seltitle">${esc(sel ? sel.name : '')}</span>
           ${legend(leaf ? ORDER_TEST : ORDER_COV)}
@@ -145,10 +156,36 @@
       </header>
       <div id="tablewrap">${table()}</div>`;
     document.getElementById('tablewrap').scrollTop = scroll;
+    document.getElementById('ov').scrollTop = ovScroll;
     bind();
+    bindSplitter();
   }
 
   function sendExpr() { vscode.postMessage({ type: 'filter', expr }); }
+
+  /** Séparateur entre la zone des documents et le tableau : glisser, double-clic, bouton replier. */
+  function bindSplitter() {
+    const ov = document.getElementById('ov'), sp = document.getElementById('splitter');
+    document.getElementById('fold').addEventListener('click', e => { e.stopPropagation(); ovCollapsed = !ovCollapsed; persist(); render(); });
+    sp.addEventListener('dblclick', e => { if (e.target.id === 'fold') return; ovHeight = null; ovCollapsed = false; persist(); render(); });
+    sp.addEventListener('mousedown', e => {
+      if (e.button !== 0 || e.target.id === 'fold') return;
+      e.preventDefault();
+      if (ovCollapsed) { ovCollapsed = false; ov.classList.remove('collapsed'); ov.style.height = '0px'; }
+      const y0 = e.clientY, h0 = ov.getBoundingClientRect().height;
+      const max = Math.max(80, window.innerHeight - 160);
+      ov.style.maxHeight = 'none';
+      document.body.classList.add('resizing');
+      const move = ev => { ovHeight = Math.round(Math.min(max, Math.max(0, h0 + ev.clientY - y0))); ov.style.height = ovHeight + 'px'; };
+      const up = () => {
+        document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+        document.body.classList.remove('resizing');
+        if (ovHeight !== null && ovHeight < 24) { ovCollapsed = true; ovHeight = null; }
+        persist(); render();
+      };
+      document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+    });
+  }
 
   function bind() {
     app.querySelectorAll('[data-doc]').forEach(b => b.addEventListener('click', () => { statusFilter.clear(); persist(); vscode.postMessage({ type: 'select', doc: b.getAttribute('data-doc') }); }));

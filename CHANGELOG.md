@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.21.0
+- Tableau de couverture : la **zone des documents** (chaîne des niveaux) est **redimensionnable** — séparateur à glisser entre les documents et le tableau, bouton « Documents (n) » pour la replier / l'afficher, double-clic pour revenir à la taille automatique (au plus 38 % de la hauteur). Taille et état conservés. La zone défile si elle contient beaucoup de documents.
+
 ## 1.20.0
 - Attributs placés **en tête** de l'exigence (juste après l'en-tête, avant le texte) reconnus, y compris sur plusieurs lignes (`Allocation :` / `BACK;` / `FRONT;`). Avant, la première ligne du corps était toujours du texte : l'attribut était invisible pour les filtres, dont le filtre d'applicabilité (`Allocation ~ BACK || Req Allocation ~ BACK` ne retenait aucune exigence de ces documents).
 
