@@ -344,12 +344,13 @@ function buildTraceability(input) {
         const targets = isLeaf ? [] : nextDocs.map(d => {
           const rows = matrixLinks.filter(x => x.docs.includes(d.key));
           const kids = [...children.values()].filter(c => c.doc === d.key);
-          const declared = rows.filter(x => x.status && x.status !== 'NA');
-          const naRows = rows.filter(x => x.status === 'NA');
+          // TR (transférée) : l'exigence est couverte ailleurs → non applicable à ce document, comme N/A
+          const declared = rows.filter(x => x.status && x.status !== 'NA' && x.status !== 'TR');
+          const naRows = rows.filter(x => x.status === 'NA' || x.status === 'TR');
           const excluded = matrixLinks.filter(x => x.scope.includes(d.key) && !x.docs.includes(d.key));
           /** @type {boolean | null} */ let fromMatrix = null; let matrixBy = '';
           if (declared.length) { fromMatrix = true; matrixBy = `${declared[0].raw} dans ${declared[0].name}`; }
-          else if (naRows.length) { fromMatrix = false; matrixBy = `N/A dans ${naRows[0].name}`; }
+          else if (naRows.length) { fromMatrix = false; matrixBy = `${naRows[0].status === 'TR' ? 'TR (transférée)' : 'N/A'} dans ${naRows[0].name}`; }
           else if (excluded.length) { fromMatrix = false; matrixBy = `${excluded[0].name} (ligne ${excluded[0].row}) cite des exigences d'un autre document`; }
           /** @type {boolean | null} */ let fromAttr = null;
           if (attr?.none) fromAttr = false;
@@ -363,9 +364,10 @@ function buildTraceability(input) {
           else if (fromMatrix !== null) { applicable = fromMatrix; by = `matrice : ${matrixBy}`; }
           else if (fromAttr !== null) { applicable = fromAttr; by = `attribut ${attr?.key} = ${attr?.raw}`; }
           // Filtre d'applicabilité déclaré et satisfait, mais N/A dans la matrice : non applicable (la matrice fait foi), signalé
-          if (df?.filter && !filterNA && !declared.length && naRows.length) {
-            pending.push({ type: 'applicability', severity: 'warning', file: naRows[0].file, row: naRows[0].row,
-              message: `${who} est applicable selon le filtre ${df.expr} mais est déclarée N/A pour ${d.name} dans ${naRows[0].name} (ligne ${naRows[0].row}) : considérée non applicable.` });
+          const na = naRows.find(x => x.status === 'NA');
+          if (df?.filter && !filterNA && !declared.length && na) {
+            pending.push({ type: 'applicability', severity: 'warning', file: na.file, row: na.row,
+              message: `${who} est applicable selon le filtre ${df.expr} mais est déclarée N/A pour ${d.name} dans ${na.name} (ligne ${na.row}) : considérée non applicable.` });
           }
           if (!filtered && fromMatrix !== null && fromAttr !== null && fromMatrix !== fromAttr) {
             const src = fromMatrix ? declared[0] : (naRows[0] || excluded[0]);

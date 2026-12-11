@@ -290,7 +290,7 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.deepStrictEqual(st, {
       'SYS-001': 'C', 'SYS-002': 'C', 'SYS-003': 'NONE', 'SYS-004': 'NC', 'SYS-005': 'NA', 'SYS-006': 'LINK',
       'SRS-IHM-001': 'NONE', 'SRS-IHM-002': 'NONE',
-      'SRS-NAV-001': 'C', 'SRS-NAV-002': 'C', 'SRS-NAV-003': 'PC', 'SRS-NAV-010': 'NC', 'SRS-NAV-007': 'C', 'SRS-NAV-005': 'TR', 'SRS-NAV-008': 'NONE',
+      'SRS-NAV-001': 'C', 'SRS-NAV-002': 'C', 'SRS-NAV-003': 'PC', 'SRS-NAV-010': 'NC', 'SRS-NAV-007': 'C', 'SRS-NAV-005': 'NA', 'SRS-NAV-008': 'NONE',
       'SDD-NAV-001': 'PASS', 'SDD-NAV-002': 'FAIL', 'SDD-NAV-003': 'UNTESTED', 'SDD-NAV-004': 'BLOCKED'
     });
     const get = id => [...r.reqs.values()].find(q => q.id === id);
@@ -730,6 +730,29 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
       const reqs = require('../src/core/parser').parseRequirements(t, compileOptions(DEFAULT_OPTIONS)).requirements;
       assert.ok(reqs.length > 100 && reqs.every(r => !/Monprojet|Page :/.test(r.text + r.attributes.map(a => a.value).join(' '))), 'aucun en-tête dans les exigences');
     }
+  });
+
+  test('traçabilité : TR dans la matrice → couverture non applicable pour ce document', () => {
+    const m = new SpecModel();
+    m.options = { ...DEFAULT_OPTIONS };
+    m.setSpec('p', { name: 'SYS_v1.docx', path: '/x/SYS_v1.docx', text: '[P-001/1] (Un)\nTexte.\nAllocation : BACK\n[ReqEnd]\n[P-002/1] (Deux)\nTexte.\nAllocation : BACK\n[ReqEnd]' });
+    m.setSpec('a', { name: 'SRS_A_v1.docx', path: '/x/SRS_A_v1.docx', text: '[A-001/1] (A)\nCouvre P-002.\n[ReqEnd]' });
+    m.setSpec('b', { name: 'SRS_B_v1.docx', path: '/x/SRS_B_v1.docx', text: '[B-001/1] (B)\nCouvre P-002.\n[ReqEnd]' });
+    m.rebuild();
+    const e = (id, st, row) => ({ parentId: id, status: st, rawStatus: st, childIds: [], extra: {}, row, sheet: 'F' });
+    const mats = [{ file: 'ma.xlsx', name: 'ma.xlsx', child: 'SRS_A*', matrix: /** @type {any} */ ({ entries: [e('P-001', 'TR', 2), e('P-002', 'TR', 3)], columns: {}, warnings: [] }) },
+      { file: 'mb.xlsx', name: 'mb.xlsx', child: 'SRS_B*', matrix: /** @type {any} */ ({ entries: [e('P-001', 'TR', 2), e('P-002', 'C', 3)], columns: {}, warnings: [] }) }];
+    const r = buildTraceability({ model: m, levels: [{ name: 'S', documents: ['SYS_*'], applicability: 'Allocation ~ BACK' }, { name: 'L', documents: ['SRS_*'] }], matrices: mats, tests: [] });
+    const get = id => [...r.reqs.values()].find(q => q.id === id);
+    const tg = id => get(id).targets.map(t => `${t.docName.slice(4, 5)}=${t.applicable}:${t.status}`).join(' ');
+    // P-001 : TR partout → non applicable (couverture N/A), sans incohérence « filtre / N/A »
+    assert.deepStrictEqual([get('P-001').applicable, get('P-001').status, tg('P-001')], [false, 'NA', 'A=false:NA B=false:NA']);
+    assert.ok(/TR \(transférée\) dans ma\.xlsx/.test(get('P-001').targets[0].by));
+    assert.ok(!get('P-001').issues.some(i => /applicable selon le filtre/.test(i.message)));
+    assert.ok(get('P-001').issues.some(i => i.type === 'transferred'));
+    // P-002 : TR pour A (mais citée par A-001 → incohérence), C pour B → applicable, couverte
+    assert.deepStrictEqual([get('P-002').applicable, get('P-002').status, tg('P-002')], [true, 'C', 'A=false:NA B=true:C']);
+    assert.ok(get('P-002').issues.some(i => i.type === 'status-contradiction' && /déclarée TR dans ma\.xlsx \(ligne 3\) mais est liée à A-001/.test(i.message)));
   });
 
   // ----------------------------------------------------------------- vues dans VS Code (simulé)

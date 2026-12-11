@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.26.0
+- Traçabilité : statut **TR** (transférée) dans une matrice → l'exigence n'est **pas applicable** au document enfant de cette matrice (couverture « Non applicable »), comme N/A, même si le filtre la rend applicable. L'information « transférée » et l'incohérence « TR mais liée à une exigence enfant » restent signalées.
+
 ## 1.25.0
 - Traçabilité : exigence **applicable selon le filtre** mais **N/A dans la matrice** → couverture « Non applicable » (la matrice fait foi) et incohérence « applicabilité » avec la matrice et la ligne.
 - PDF : en-têtes / pieds de page mieux retirés — un texte d'en-tête (« Monprojet », « . ») qui apparaît aussi seul dans le corps de quelques pages reste reconnu comme en-tête (il n'est considéré comme contenu que s'il figure dans le corps d'au moins la moitié autant de pages) ; « Page : 50/500 » reconnu comme numéro de page.
