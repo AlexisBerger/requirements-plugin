@@ -755,6 +755,25 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.ok(get('P-002').issues.some(i => i.type === 'status-contradiction' && /déclarée TR dans ma\.xlsx \(ligne 3\) mais est liée à A-001/.test(i.message)));
   });
 
+  test('traçabilité : TR sans autre statut → non applicable partout, aucune exigence enfant attendue', () => {
+    const m = new SpecModel();
+    m.options = { ...DEFAULT_OPTIONS };
+    m.setSpec('p', { name: 'SYS_v1.docx', path: '/x/SYS_v1.docx', text: '[P-001/1] (Un)\nTexte.\n[ReqEnd]\n[P-002/1] (Deux)\nTexte.\n[ReqEnd]' });
+    m.setSpec('a', { name: 'SRS_A_v1.docx', path: '/x/SRS_A_v1.docx', text: '[A-001/1] (A)\nT.\n[ReqEnd]' });
+    m.setSpec('b', { name: 'SRS_B_v1.docx', path: '/x/SRS_B_v1.docx', text: '[B-001/1] (B)\nCouvre P-002.\n[ReqEnd]' });
+    m.rebuild();
+    const e = (id, st) => ({ parentId: id, status: st, rawStatus: st, childIds: [], extra: {}, row: 2, sheet: 'F' });
+    const mats = [{ file: 'ma', name: 'ma', child: 'SRS_A*', matrix: /** @type {any} */ ({ entries: [e('P-001', 'TR'), e('P-002', 'TR')], columns: {}, warnings: [] }) }];
+    const r = buildTraceability({ model: m, levels: [{ name: 'S', documents: ['SYS_*'] }, { name: 'L', documents: ['SRS_*'] }], matrices: mats, tests: [] });
+    const get = id => [...r.reqs.values()].find(q => q.id === id);
+    // P-001 : TR pour A, rien pour B → non applicable partout, pas « non couverte »
+    assert.deepStrictEqual([get('P-001').applicable, get('P-001').status, get('P-001').targets.map(t => `${t.applicable}:${t.status}`).join(' ')], [false, 'NA', 'false:NA false:NA']);
+    assert.ok(!get('P-001').issues.some(i => i.type === 'uncovered'));
+    // P-002 : TR, mais citée par B-001 (document sans matrice) → non applicable, signalé
+    assert.strictEqual(get('P-002').status, 'NA');
+    assert.ok(get('P-002').issues.some(i => i.type === 'applicability' && /n'est pas applicable à SRS_B_v1\.docx \(matrice : TR \(transférée\) dans ma\) mais est citée par B-001/.test(i.message)), get('P-002').issues.map(i => i.message).join('\n'));
+  });
+
   // ----------------------------------------------------------------- vues dans VS Code (simulé)
   const waitTrace = async trace => {
     for (let i = 0; i < 400 && (!trace.result || trace.loading); i++) await new Promise(r => setTimeout(r, 25));

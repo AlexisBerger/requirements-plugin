@@ -222,7 +222,7 @@ Commande **Traçabilité : Créer la configuration** : génère le fichier à pa
 - **Chemins** : relatifs au dossier de l'espace de travail (`tests/**/*.robot` ; sans dossier, `*.robot` = n'importe où), ou absolus, y compris hors de l'espace de travail (`C:/tests/**/*.robot`). Dans le JSON, un chemin Windows s'écrit avec des `\\` doublés (`"C:\\tests\\**\\*.robot"`) ou avec des `/`.
 - **Niveaux** : du plus haut au plus bas ; seule la version la plus récente de chaque document est prise (`allVersions: true` pour toutes).
 - **Applicabilité, entre chaque document parent et chaque document enfant** : une exigence n'a à être couverte que par les documents enfants auxquels elle s'applique. Elle est déterminée par :
-  - la **matrice de compliance** : statut `N/A` ou `TR` (transférée) → non applicable aux documents enfants de cette matrice (couverture « Non applicable ») ; une ligne dont la colonne **exigence enfant** ne cite que des exigences de certains documents → non applicable aux autres documents de la matrice ; tout autre statut → applicable ;
+  - la **matrice de compliance** : statut `N/A` ou `TR` (transférée) → non applicable aux documents enfants de cette matrice (couverture « Non applicable ») ; une exigence **TR** sans autre statut déclaré n'attend aucune exigence enfant : non applicable aussi aux documents enfants sans matrice ; une ligne dont la colonne **exigence enfant** ne cite que des exigences de certains documents → non applicable aux autres documents de la matrice ; tout autre statut → applicable ;
   - un **attribut de l'exigence parent** (`applicabilityAttribute`, ex. `Applicabilité : Navigation, IHM`) : `Oui` / `Non`, ou la liste des documents enfants concernés (nom, famille ou `alias` du document) ;
   - un filtre (`applicability`, syntaxe du filtre par attributs) qui **sélectionne les exigences applicables** : `"applicability": "Allocation ~ BACK"` → seules les exigences dont l'attribut Allocation contient BACK sont applicables, les autres non. Il se déclare par défaut (racine), par niveau, ou **par document** (le plus précis l'emporte ; `""` = toutes applicables) :
     ```json
@@ -270,7 +270,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 81 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
+- `npm test` : 82 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

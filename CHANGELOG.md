@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.26.1
+- Traçabilité : une exigence **TR** sans autre statut déclaré (C, PC, NC) n'attend aucune exigence enfant — elle est non applicable aussi aux documents enfants sans matrice ou dont l'applicabilité n'est pas précisée (avant : « Non couverte » si un autre document enfant n'avait pas de matrice).
+
 ## 1.26.0
 - Traçabilité : statut **TR** (transférée) dans une matrice → l'exigence n'est **pas applicable** au document enfant de cette matrice (couverture « Non applicable »), comme N/A, même si le filtre la rend applicable. L'information « transférée » et l'incohérence « TR mais liée à une exigence enfant » restent signalées.
 

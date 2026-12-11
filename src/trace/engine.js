@@ -387,6 +387,12 @@ function buildTraceability(input) {
           else status = kids.length ? 'LINK' : 'NONE';
           return { doc: d.key, docName: d.name, applicable, by, status, source, hasMatrix, filtered, kids: kids.map(k => k.uid), rows: rows.map(x => matrixLinks.indexOf(x)) };
         });
+        // Transférée (TR) sans autre statut déclaré : couverte ailleurs, aucune exigence enfant n'est attendue →
+        // non applicable aussi aux documents enfants dont l'applicabilité n'est pas précisée
+        const trRow = matrixLinks.find(x => x.status === 'TR');
+        if (trRow && !matrixLinks.some(x => x.status && x.status !== 'TR' && x.status !== 'NA')) {
+          for (const t of targets) if (t.applicable === null) { t.applicable = false; t.status = 'NA'; t.by = `matrice : TR (transférée) dans ${trRow.name}`; }
+        }
         const required = targets.filter(t => t.applicable === true);
         const unknown = targets.filter(t => t.applicable === null);
         // Avec des documents enfants, le filtre n'agit que sur les couples sans matrice (déjà pris en compte par cible)
