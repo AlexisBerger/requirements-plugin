@@ -318,7 +318,8 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
       applicability: 1, 'stale-test': 1, transferred: 1, uncovered: 4, 'matrix-missing': 2, 'test-failed': 2, untested: 1
     });
     const msg = type => r.issues.filter(i => i.type === type).map(i => i.message).join('\n');
-    assert.ok(/SYS-002\/2 est déclarée N\/A pour SRS_IHM_v1\.0\.docx mais est citée par SRS-IHM-002/.test(msg('status-contradiction')), msg('status-contradiction'));
+    assert.ok(/SYS-002\/2 est déclarée N\/A dans .*Matrice_IHM_vs_SYS\.xlsx \(ligne 3\) mais est liée à SRS-IHM-002\./.test(msg('status-contradiction')), msg('status-contradiction'));
+    assert.ok(/SYS-004\/1 est déclarée NC dans .*Matrice_SRS_vs_SYS\.xlsx \(ligne 7\) mais est liée à SRS-NAV-005\./.test(msg('status-contradiction')));
     assert.ok(/SYS-003\/1 n'est couverte par aucune exigence de SRS_IHM_v1\.0\.docx/.test(msg('uncovered')));
     assert.ok(/SYS-003\/1 est absente de la matrice .*Matrice_IHM_vs_SYS/.test(msg('matrix-missing')));
     assert.ok(!/SYS-004/.test(msg('matrix-missing')), 'SYS-004 non applicable à l\'IHM : absente de la matrice IHM sans incohérence');
@@ -373,7 +374,7 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.ok(/cite des exigences d'un autre document/.test(get('P-001').targets[1].by));
     // P-002 : N/A pour toute la matrice, mais citée par S-001 → contradiction
     assert.strictEqual(get('P-002').applicable, false);
-    assert.ok(get('P-002').issues.some(i => i.type === 'status-contradiction' && /SSS_Sol/.test(i.message)));
+    assert.ok(get('P-002').issues.some(i => i.type === 'status-contradiction' && /déclarée N\/A dans m\.xlsx \(ligne 1\) mais est liée à S-001/.test(i.message)));
     // P-003 : attribut « Bord » mais la matrice la couvre par Sol → désaccord signalé, la matrice l'emporte
     assert.strictEqual(tg('P-003'), 'Bor=false:NA Sol=true:C');
     assert.strictEqual(get('P-003').issues.filter(i => i.type === 'applicability').length, 2, get('P-003').issues.map(i => i.message).join('\n'));
@@ -621,6 +622,24 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     // Le filtre reste appliqué : SYS-2 (FRONT seulement) n'est pas applicable mais est citée
     assert.deepStrictEqual([get('SYS-2').applicable, get('SYS-2').applicability], [false, 'filtre Allocation ~ BACK || Req Allocation ~ BACK']);
     assert.ok(get('SYS-2').issues.some(i => /n'est pas applicable à SOFT_v1\.pdf \(filtre .*\) mais est citée par SOFT-1/.test(i.message)));
+  });
+
+  test('traçabilité : statut N/A, TR ou NC de matrice avec une exigence enfant liée → incohérence', () => {
+    const m = new SpecModel();
+    m.options = { ...DEFAULT_OPTIONS };
+    m.setSpec('p', { name: 'SYS_v1.docx', path: '/x/SYS_v1.docx', text: ['P-001', 'P-002', 'P-003', 'P-004', 'P-005'].map(id => `[${id}/1] (T)\nTexte.\n[ReqEnd]`).join('\n') });
+    m.setSpec('c', { name: 'SRS_v1.docx', path: '/x/SRS_v1.docx', text: '[C-001/1] (A)\nCouvre P-001, P-002 et P-003.\n[ReqEnd]\n[C-002/1] (B)\nTexte.\n[ReqEnd]\n[C-003/1] (C)\nCouvre P-005.\n[ReqEnd]' });
+    m.rebuild();
+    const e = (parentId, status, childIds = [], row = 1) => ({ parentId, status, rawStatus: status === 'NA' ? 'N/A' : status, childIds: childIds.map(id => ({ id })), extra: {}, row, sheet: 'F' });
+    const matrix = { entries: [e('P-001', 'NA', [], 2), e('P-002', 'TR', [], 3), e('P-003', 'NC', [], 4), e('P-004', 'TR', ['C-002'], 5), e('P-005', 'C', [], 6)], columns: {}, warnings: [] };
+    const r = buildTraceability({ model: m, levels: [{ name: 'Système', documents: ['SYS_*'] }, { name: 'Logiciel', documents: ['SRS_*'] }], matrices: [{ file: 'm.xlsx', name: 'm.xlsx', child: 'SRS_*', matrix: /** @type {any} */ (matrix) }], tests: [] });
+    const msgs = id => [...r.reqs.values()].find(q => q.id === id).issues.filter(i => i.type === 'status-contradiction').map(i => i.message);
+    assert.deepStrictEqual(msgs('P-001'), ['P-001/1 est déclarée N/A dans m.xlsx (ligne 2) mais est liée à C-001.']);
+    assert.deepStrictEqual(msgs('P-002'), ['P-002/1 est déclarée TR dans m.xlsx (ligne 3) mais est liée à C-001.']);
+    assert.deepStrictEqual(msgs('P-003'), ['P-003/1 est déclarée NC dans m.xlsx (ligne 4) mais est liée à C-001.']);
+    assert.deepStrictEqual(msgs('P-004'), ['P-004/1 est déclarée TR dans m.xlsx (ligne 5) mais est liée à C-002 (colonne enfant de la matrice).']);
+    assert.deepStrictEqual(msgs('P-005'), [], 'C : pas d\'incohérence');
+    assert.ok([...r.reqs.values()].find(q => q.id === 'P-002').issues.some(i => i.type === 'status-contradiction' && i.row === 3 && i.file === 'm.xlsx'), 'ouvre la ligne de la matrice');
   });
 
   // ----------------------------------------------------------------- vues dans VS Code (simulé)

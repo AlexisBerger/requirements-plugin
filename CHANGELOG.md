@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.22.0
+- Traçabilité : incohérence « statut contradictoire » pour chaque ligne de matrice **N/A, TR ou NC** alors qu'une exigence enfant est liée — par citation dans la spec enfant ou par la colonne « exigence enfant » de la matrice (avant : N/A et NC seulement, et seulement par citation). Le message indique la matrice et la ligne, qui s'ouvre au clic.
+
 ## 1.21.1
 - Traçabilité : un attribut d'applicabilité dont la valeur ne désigne aucun document enfant ni Oui / Non (ex. `Product Version Applicability : 1.0`) est **ignoré** (avertissement) au lieu de rendre l'exigence non applicable à tous les documents.
 - Création de la configuration : `applicabilityAttribute` n'est proposé que pour un attribut dont les valeurs sont des Oui / Non ou des noms de documents.

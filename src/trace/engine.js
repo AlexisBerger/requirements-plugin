@@ -431,24 +431,28 @@ function buildTraceability(input) {
             const cr = model.byUid.get(c.uid);
             add({ type: 'stale-coverage', severity: 'warning', message: `${who} : ${cr?.id} cite la version ${c.citedVersion} (version courante ${r.version}).` });
           }
+          // Statut N/A, TR ou NC dans une matrice alors qu'une exigence enfant est liée (citation ou colonne enfant)
+          for (const x of matrixLinks) {
+            if (x.status !== 'NA' && x.status !== 'TR' && x.status !== 'NC') continue;
+            const linked = [...children.values()].filter(c => !x.docs.length || x.docs.includes(c.doc));
+            if (!linked.length) continue;
+            const how = (/** @type {any} */ c) => c.via.includes ? c.via : [...c.via];
+            const list = linked.map(c => `${model.byUid.get(c.uid)?.id}${how(c).includes('reference') ? '' : ' (colonne enfant de la matrice)'}`).join(', ');
+            add({ type: 'status-contradiction', severity: 'warning', file: x.file, row: x.row,
+              message: `${who} est déclarée ${STATUS_LABEL[/** @type {string} */ (x.status)]} dans ${x.name} (ligne ${x.row}) mais est liée à ${list}.` });
+          }
           if (targets.length) {
             for (const t of targets) {
               const refKids = t.kids.filter(u => children.get(u)?.via.has('reference'));
               const rows = t.rows.map(k => matrixLinks[k]);
               const inDoc = multi ? ` pour ${t.docName}` : '';
-              if (t.applicable === false && refKids.length) {
-                if (rows.some(x => x.status === 'NA')) add({ type: 'status-contradiction', severity: 'warning', message: `${who} est déclarée ${STATUS_LABEL.NA}${inDoc} mais est citée par ${ids(refKids)}.` });
-                else add({ type: 'applicability', severity: 'info', message: `${who} n'est pas applicable à ${t.docName} (${t.by}) mais est citée par ${ids(refKids)}.` });
-              } else if (t.status === 'NC' && refKids.length) {
-                add({ type: 'status-contradiction', severity: 'warning', message: `${who} est déclarée ${STATUS_LABEL.NC}${inDoc} mais est citée par ${ids(refKids)}.` });
+              // (N/A, TR, NC de matrice : signalés ci-dessus, ligne par ligne)
+              if (t.applicable === false && refKids.length && !rows.some(x => x.status === 'NA')) {
+                add({ type: 'applicability', severity: 'info', message: `${who} n'est pas applicable à ${t.docName} (${t.by}) mais est citée par ${ids(refKids)}.` });
               }
               const dl = rows.filter(x => x.status === 'C' || x.status === 'PC');
               if (dl.length && !t.kids.length) add({ type: 'declared-without-link', severity: 'info', message: `${who} est déclarée ${[...new Set(dl.map(x => STATUS_LABEL[/** @type {string} */ (x.status)]))].join('/')}${inDoc} mais aucune exigence de ${t.docName} ne la cite.` });
             }
-          } else {
-            const declared = matrixLinks.map(x => x.status).filter(Boolean);
-            const refChildren = [...children.values()].filter(c => c.via.has('reference'));
-            if (declared.length && declared.every(s => s === 'NC' || s === 'NA') && refChildren.length) add({ type: 'status-contradiction', severity: 'warning', message: `${who} est déclarée ${declared.map(s => STATUS_LABEL[/** @type {string} */ (s)]).join('/')} mais est citée par ${ids(refChildren.map(c => c.uid))}.` });
           }
         } else if (applicable && !tlinks.length) {
           add({ type: 'untested', severity: 'warning', message: `${who} n'est couverte par aucun test.` });
