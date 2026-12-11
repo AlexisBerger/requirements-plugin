@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.24.1
+- Tableau de couverture : la règle d'applicabilité (filtre, attribut) s'affiche dans l'**info-bulle** du statut de couverture (souligné en pointillés) au lieu d'une ligne sous le statut.
+
 ## 1.24.0
 - Traçabilité : filtre d'applicabilité **par document** (`levels[].documents[]` : `{ "files": "SYS_Ihm*.pdf", "applicability": "Allocation ~ FRONT" }`), prioritaire sur celui du niveau, lui-même prioritaire sur celui par défaut ; `""` = toutes les exigences du document applicables.
 - Le filtre sélectionne les exigences applicables (`Allocation ~ BACK` : seulement celles dont Allocation contient BACK). Un filtre de niveau ou de document s'applique aussi aux documents enfants reliés par une matrice (information si la matrice déclare C / PC une exigence hors filtre) ; seul le filtre par défaut laisse la matrice décider.

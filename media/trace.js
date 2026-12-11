@@ -106,7 +106,9 @@
       ${D.columns.map(c => `<th class="xcol">${esc(c)}</th>`).join('')}${leaf ? '' : '<th>Exigences enfants</th>'}<th>Tests</th><th>⚠</th></tr>`;
     const body = rows.map(r => {
       const st = keyOf(r);
-      const chip = `<span class="pill s-${st}" data-cond="${leaf ? 'Test' : 'Couverture'} ~ ${esc(st)}">${esc(r.applicable ? SHORT[st] : 'Non applicable')}</span>`;
+      // Info-bulle : libellé complet du statut et règle d'applicabilité (filtre, attribut) ; clic = ajouter au filtre
+      const tip = [D.labels[st] || SHORT[st], r.applicability ? `Applicabilité : ${r.applicability}` : '', 'Clic : filtrer sur ce statut'].filter(Boolean).join('\n');
+      const chip = `<span class="pill s-${st}${r.applicability ? ' has-appl' : ''}" title="${esc(tip)}" data-cond="${leaf ? 'Test' : 'Couverture'} ~ ${esc(st)}">${esc(r.applicable ? SHORT[st] : 'Non applicable')}</span>`;
       const td = perDoc ? `<td>${r.targets.map(t => `<span class="tgt" title="${esc(t.name)} — ${t.applicable === false ? 'non applicable' : t.applicable ? 'applicable' : 'applicabilité non précisée'}${t.by ? ' (' + esc(t.by) + ')' : ''}"><span class="tname">${esc(shortDoc(t.name))}</span> <span class="pill s-${t.status}${t.applicable === true ? ' req' : ''}" data-cond="${t.applicable === false ? 'Non applicable à' : 'Applicable à'} ~ ${esc(t.name)}">${esc(t.applicable === false ? 'N/A' : SHORT[t.status])}</span></span>`).join('')}</td>` : '';
       const par = withParents ? `<td>${r.parents.map(c => `<a href="#" class="req par${c.stale ? ' stale' : ''}${c.skip ? ' skip' : ''}" data-uid="${esc(c.uid)}" title="${esc(c.doc)}${c.skip ? ` — niveau ${esc(c.level)}, trace directe (niveau intermédiaire sauté)` : ''} — ${c.via.includes('matrix') ? 'matrice' : ''}${c.via.length > 1 ? ' + ' : ''}${c.via.includes('reference') ? 'référence' : ''}${c.status ? ' — couverture ' + esc(SHORT[c.status] || c.status) : ''}${c.stale ? ` — cite la version ${esc(c.citedVersion)}, version courante ${esc(c.version)}` : ''}">${esc(c.id)}${c.version ? `<span class="ver">/${esc(c.version)}</span>` : ''}${c.stale ? ' ⚠' : ''}</a>`).join(' ') || '<span class="muted" title="Aucune exigence du niveau supérieur ne cite cette exigence">—</span>'}</td>` : '';
       const viaTrace = r.targets.filter(t => t.source === 'trace');
@@ -118,7 +120,7 @@
       const iss = r.issues.length ? `<span class="iss" title="${esc(r.issues.map(i => '• ' + i.message).join('\n'))}">${r.issues.length}</span>` : '';
       return `<tr class="${r.applicable ? '' : 'na'}">
         <td class="id"><a href="#" class="req" data-uid="${esc(r.uid)}">${esc(r.id)}${r.version ? `<span class="ver">/${esc(r.version)}</span>` : ''}</a></td>
-        <td class="title">${esc(r.title)}</td>${par}<td>${chip}${r.applicability ? `<div class="appl" title="Applicabilité">${esc(r.applicability)}</div>` : ''}</td>${td}${leaf ? '' : `<td>${mx}</td>`}${extra}${leaf ? '' : `<td>${kids}</td>`}<td>${tests}</td><td>${iss}</td></tr>`;
+        <td class="title">${esc(r.title)}</td>${par}<td>${chip}</td>${td}${leaf ? '' : `<td>${mx}</td>`}${extra}${leaf ? '' : `<td>${kids}</td>`}<td>${tests}</td><td>${iss}</td></tr>`;
     }).join('');
     return `<table class="grid"><thead>${head}</thead><tbody>${body || `<tr><td colspan="99" class="empty">Aucune exigence ne correspond aux filtres.</td></tr>`}</tbody></table>
       <div class="muted count">${rows.length} / ${D.rows.length} exigence(s) affichée(s)</div>`;
