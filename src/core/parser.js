@@ -160,13 +160,10 @@ function finalize(cur, endLine, closed, lines, rx) {
     // du corps reste du texte, sauf si c'est une note ou si toutes les lignes sont des attributs.
     const note = body.map(isNote);
     const attr = rx.o.trailingAttributes ? body.map((n, i) => !note[i] && !!attrMatch(lines[n], rx)) : body.map(() => false);
-    // Bloc d'attributs en tête du corps (« Allocation : BACK; » juste après l'en-tête, avant le texte)
-    const lead = rx.o.trailingAttributes && !attr.every(Boolean) ? leadingAttributes(body, lines, rx, attr, note) : 0;
-    const rest = body.slice(lead), restNote = note.slice(lead), restAttr = attr.slice(lead);
-    let k = rest.length && restAttr.every(Boolean) && lead === 0 ? 0 : rest.findIndex((_, i) => restNote[i] || (restAttr[i] && i >= 1));
-    if (k < 0) k = rest.length;
-    textPart = rest.slice(0, k);
-    block = [...body.slice(0, lead), ...rest.slice(k)].map(n => ({ n, attrOk: !!rx.o.trailingAttributes }));
+    let k = body.length && attr.every(Boolean) ? 0 : body.findIndex((_, i) => note[i] || (attr[i] && i >= 1));
+    if (k < 0) k = body.length;
+    textPart = body.slice(0, k);
+    block = body.slice(k).map(n => ({ n, attrOk: !!rx.o.trailingAttributes }));
   }
 
   /** @type {Attribute[]} */
@@ -249,36 +246,6 @@ function finalize(cur, endLine, closed, lines, rx) {
     textLineNumbers,
     occurrences
   };
-}
-
-/**
- * Longueur du bloc d'attributs placé en tête du corps d'une exigence : attributs consécutifs dès la première ligne,
- * avec leurs valeurs sur plusieurs lignes (« Allocation : » puis « BACK; », « FRONT; »). Une ligne de suite doit
- * être courte, ne pas ressembler à une phrase d'exigence (« doit », « shall »…) et suivre une valeur vide ou une
- * ligne terminée par « ; » ou « , » (liste) ; sinon le texte de l'exigence commence. La première ligne reste du
- * texte si sa valeur ressemble à une phrase (« Objectif : le système doit… »).
- * @param {number[]} body @param {string[]} lines @param {ReturnType<typeof compileOptions>} rx
- * @param {boolean[]} attr @param {boolean[]} note
- */
-function leadingAttributes(body, lines, rx, attr, note) {
-  if (body.length < 2 || !attr[0]) return 0;
-  const first = attrMatch(lines[body[0]], rx);
-  if (!first || MODAL.test(first.value)) return 0;
-  let i = 0, last = first.value;
-  for (; i < body.length; i++) {
-    const line = lines[body[i]].trim();
-    if (i > 0 && note[i]) break;
-    if (attr[i]) {
-      const a = attrMatch(lines[body[i]], rx);
-      if (!a || (i > 0 && MODAL.test(a.value) && !/[;,]$/.test(last))) break;
-      last = a.value;
-      continue;
-    }
-    const listy = !last.trim() || /[;,]$/.test(last.trim()) || /^[-–•*]\s/.test(line);
-    if (!listy || line.length > 60 || MODAL.test(line)) break;
-    last = line;
-  }
-  return i;
 }
 
 /**

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.22.1
+- Retour arrière du changement de la 1.20.0 : un attribut placé **avant** le texte de l'exigence n'est plus reconnu ; la première ligne du corps reste du texte (comportement antérieur). Les attributs se placent après le texte.
+
 ## 1.22.0
 - Traçabilité : incohérence « statut contradictoire » pour chaque ligne de matrice **N/A, TR ou NC** alors qu'une exigence enfant est liée — par citation dans la spec enfant ou par la colonne « exigence enfant » de la matrice (avant : N/A et NC seulement, et seulement par citation). Le message indique la matrice et la ligne, qui s'ouvre au clic.
 
