@@ -672,6 +672,35 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.strictEqual([...buildTraceability({ model: m, levels: L, applicability: 'Allocation ~ BACK', matrices: [], tests: [] }).reqs.values()].find(q => q.id === 'P-003').applicability, 'filtre Allocation ~ BACK');
   });
 
+  test('traçabilité : filtre d\'applicabilité par document (sélection des exigences applicables)', () => {
+    const m = new SpecModel();
+    m.options = { ...DEFAULT_OPTIONS };
+    m.setSpec('p', { name: 'SYS_Nav_v1.docx', path: '/x/SYS_Nav_v1.docx', text: '[P-001/1] (Un)\nTexte.\nAllocation : FRONT\n[ReqEnd]\n[P-002/1] (Deux)\nTexte.\nAllocation : FRONT;\nBACK;\n[ReqEnd]\n[P-003/1] (Trois)\nTexte.\n[ReqEnd]' });
+    m.setSpec('q', { name: 'SYS_Ihm_v1.docx', path: '/x/SYS_Ihm_v1.docx', text: '[Q-001/1] (Un)\nTexte.\nAllocation : FRONT\n[ReqEnd]\n[Q-002/1] (Deux)\nTexte.\nAllocation : BACK\n[ReqEnd]' });
+    m.setSpec('c', { name: 'SRS_v1.docx', path: '/x/SRS_v1.docx', text: '[C-001/1] (C)\nCouvre P-001, P-002, Q-001.\n[ReqEnd]' });
+    m.rebuild();
+    const levels = [{ name: 'Système', documents: ['SYS_Nav*', { files: 'SYS_Ihm*', applicability: 'Allocation ~ FRONT' }], applicability: 'Allocation ~ BACK' }, { name: 'Logiciel', documents: ['SRS_*'] }];
+    const r = buildTraceability({ model: m, levels, matrices: [], tests: [] });
+    const get = id => [...r.reqs.values()].find(q => q.id === id);
+    const appl = Object.fromEntries([...r.reqs.values()].map(q => [q.id, q.applicable]));
+    // Niveau : seules les exigences dont Allocation contient BACK ; document SYS_Ihm : surchargé (FRONT)
+    assert.deepStrictEqual(appl, { 'P-001': false, 'P-002': true, 'P-003': false, 'Q-001': true, 'Q-002': false, 'C-001': true });
+    assert.strictEqual(get('Q-002').applicability, 'filtre Allocation ~ FRONT (SYS_Ihm_v1.docx)');
+    assert.strictEqual(get('P-003').applicability, 'filtre Allocation ~ BACK');
+    // Chaîne vide au niveau du document : toutes applicables
+    const r2 = buildTraceability({ model: m, levels: [{ ...levels[0], documents: ['SYS_Nav*', { files: 'SYS_Ihm*', applicability: '' }] }, levels[1]], matrices: [], tests: [] });
+    assert.deepStrictEqual([...r2.reqs.values()].filter(q => q.id.startsWith('Q')).map(q => q.applicable), [true, true]);
+    // Filtre de niveau : s'applique aussi aux documents reliés par une matrice (le filtre par défaut non)
+    const matrix = { entries: [{ parentId: 'P-001', status: 'C', rawStatus: 'C', childIds: [], extra: {}, row: 2, sheet: 'F' }], columns: {}, warnings: [] };
+    const mats = [{ file: 'm.xlsx', name: 'm.xlsx', parent: 'SYS_Nav*', child: 'SRS_*', matrix: /** @type {any} */ (matrix) }];
+    const r3 = buildTraceability({ model: m, levels, matrices: mats, tests: [] });
+    const p1 = [...r3.reqs.values()].find(q => q.id === 'P-001');
+    assert.strictEqual(p1.applicable, false);
+    assert.ok(p1.issues.some(i => i.type === 'applicability' && /n'est pas applicable \(filtre Allocation ~ BACK\) mais est déclarée C dans m\.xlsx/.test(i.message)));
+    const r4 = buildTraceability({ model: m, levels: [{ ...levels[0], applicability: undefined }, levels[1]], applicability: 'Allocation ~ BACK', matrices: mats, tests: [] });
+    assert.strictEqual([...r4.reqs.values()].find(q => q.id === 'P-001').applicable, true, 'filtre par défaut : la matrice décide');
+  });
+
   // ----------------------------------------------------------------- vues dans VS Code (simulé)
   const waitTrace = async trace => {
     for (let i = 0; i < 400 && (!trace.result || trace.loading); i++) await new Promise(r => setTimeout(r, 25));

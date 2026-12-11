@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.24.0
+- Traçabilité : filtre d'applicabilité **par document** (`levels[].documents[]` : `{ "files": "SYS_Ihm*.pdf", "applicability": "Allocation ~ FRONT" }`), prioritaire sur celui du niveau, lui-même prioritaire sur celui par défaut ; `""` = toutes les exigences du document applicables.
+- Le filtre sélectionne les exigences applicables (`Allocation ~ BACK` : seulement celles dont Allocation contient BACK). Un filtre de niveau ou de document s'applique aussi aux documents enfants reliés par une matrice (information si la matrice déclare C / PC une exigence hors filtre) ; seul le filtre par défaut laisse la matrice décider.
+- La raison affichée indique le document quand le filtre vient de lui.
+
 ## 1.23.0
 - Traçabilité : le filtre d'applicabilité (`applicability`, par niveau ou par défaut) ne s'applique plus aux documents enfants **reliés par une matrice** : la matrice décide de l'applicabilité (N/A pour exclure). Plus d'incohérence « non applicable (filtre) mais déclarée C / citée » pour ces documents. Le filtre reste actif pour les documents enfants sans matrice.
 

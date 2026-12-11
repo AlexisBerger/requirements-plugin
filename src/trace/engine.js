@@ -37,7 +37,7 @@ const { VERDICT_RANK } = require('./tests');
  * @typedef {import('./matrix').Matrix} Matrix
  * @typedef {import('./matrix').MatrixEntry} MatrixEntry
  * @typedef {import('./tests').TestCase} TestCase
- * @typedef {string | { files: string, alias?: string | string[] }} DocPattern
+ * @typedef {string | { files: string, alias?: string | string[], applicability?: string }} DocPattern
  * @typedef {{ name: string, documents: DocPattern[], applicability?: string, applicabilityAttribute?: string, allVersions?: boolean }} LevelConfig
  * @typedef {{ file: string, name: string, parent?: string | string[], child?: string | string[], matrix?: Matrix, error?: string }} MatrixInput
  * @typedef {{ type: string, severity: 'error'|'warning'|'info', message: string, uid?: string, file?: string, row?: number, test?: string, level?: number }} Issue
@@ -131,7 +131,7 @@ function buildTraceability(input) {
   // 1. Documents de chaque niveau (dernière version de chaque document, sauf allVersions)
   /** @type {Map<string, number>} */ const docLevel = new Map();
   const levels = input.levels.map((lv, i) => {
-    const patterns = (lv.documents || []).map(d => typeof d === 'string' ? { files: d, alias: [] } : { files: d.files, alias: d.alias ? [].concat(/** @type {any} */ (d.alias)) : [] });
+    const patterns = (lv.documents || []).map(d => typeof d === 'string' ? { files: d, alias: [], applicability: undefined } : { files: d.files, alias: d.alias ? [].concat(/** @type {any} */ (d.alias)) : [], applicability: d.applicability });
     const matching = (/** @type {Spec} */ s) => patterns.filter(g => globMatchesDoc(g.files, s.name, s.path));
     let docs = specs.filter(s => matching(s).length);
     if (!lv.allVersions) {
@@ -150,13 +150,31 @@ function buildTraceability(input) {
       } else docLevel.set(d.key, i);
     }
     if (!docs.length) issues.push({ type: 'config', severity: 'warning', message: `Niveau « ${lv.name} » : aucun document indexé ne correspond à ${JSON.stringify(lv.documents)}.`, level: i });
-    let filter = null;
-    const expr = lv.applicability ?? input.applicability ?? '';
-    try { filter = expr ? parseFilter(expr) : null; } catch (e) {
-      issues.push({ type: 'config', severity: 'error', message: `Niveau « ${lv.name} » : filtre d'applicabilité invalide (${/** @type {Error} */ (e).message}).`, level: i });
+    // Filtre d'applicabilité de chaque document : celui du document (motif) > celui du niveau > celui par défaut.
+    // Il SÉLECTIONNE les exigences applicables : une exigence qui n'y répond pas n'est pas applicable.
+    // Le filtre par défaut (racine) ne vaut que pour les documents enfants sans matrice ; un filtre de niveau ou de
+    // document s'applique partout.
+    /** @type {Map<string, { expr: string, filter: any, source: 'document' | 'level' | 'default' }>} */ const docFilters = new Map();
+    /** @type {Map<string, any>} */ const parsed = new Map();
+    const compile = (/** @type {string} */ expr, /** @type {string} */ where) => {
+      if (!expr) return null;
+      if (parsed.has(expr)) return parsed.get(expr);
+      let f = null;
+      try { f = parseFilter(expr); } catch (e) {
+        issues.push({ type: 'config', severity: 'error', message: `${where} : filtre d'applicabilité invalide (${/** @type {Error} */ (e).message}).`, level: i });
+      }
+      parsed.set(expr, f);
+      return f;
+    };
+    for (const d of docs) {
+      const own = matching(d).find(g => g.applicability !== undefined && g.applicability !== null);
+      const expr = own ? String(own.applicability) : lv.applicability ?? input.applicability ?? '';
+      const source = own ? 'document' : lv.applicability !== undefined && lv.applicability !== null ? 'level' : 'default';
+      docFilters.set(d.key, { expr, filter: compile(expr, own ? `${d.name}` : `Niveau « ${lv.name} »`), source });
     }
+    const expr = lv.applicability ?? input.applicability ?? '';
     const alias = new Map(docs.map(d => [d.key, matching(d).flatMap(g => g.alias)]));
-    return { name: lv.name, index: i, docs, filter, applicabilityExpr: expr, alias, attribute: lv.applicabilityAttribute ?? input.applicabilityAttribute ?? '' };
+    return { name: lv.name, index: i, docs, docFilters, applicabilityExpr: expr, alias, attribute: lv.applicabilityAttribute ?? input.applicabilityAttribute ?? '' };
   });
   const L = levels.length;
   const docByKey = new Map(specs.map(s => [s.key, s]));
@@ -271,7 +289,9 @@ function buildTraceability(input) {
       for (const r of doc.requirements) {
         const uid = /** @type {string} */ (r.uid);
         const who = `${r.id}${r.version ? '/' + r.version : ''}`;
-        const filterNA = !!lv.filter && !matchesFilter(r, lv.filter, doc.name);
+        const df = /** @type {{ expr: string, filter: any, source: string }} */ (lv.docFilters.get(doc.key));
+        const filterNA = !!df?.filter && !matchesFilter(r, df.filter, doc.name);
+        const filterLabel = `filtre ${df?.expr || ''}${df?.source === 'document' ? ` (${doc.name.split(/[\\/]/).pop()})` : ''}`;
         const attr = lv.attribute && next ? attributeApplicability(r, lv.attribute, targetDefs) : null;
         const attrLeaf = lv.attribute && !next ? attributeApplicability(r, lv.attribute, []) : null;
         // Liens par référence : exigences du niveau suivant qui citent r
@@ -337,9 +357,9 @@ function buildTraceability(input) {
           // Une matrice déclarée couvre-t-elle ce couple document parent → document enfant ? Si oui, c'est elle qui
           // décide de l'applicabilité : le filtre d'applicabilité ne s'applique qu'aux couples sans matrice.
           const hasMatrix = docMatrices.some(m => (m.childDocs.length || m.childConfigured ? m.childDocs : nextDocs).some(x => x.key === d.key));
-          const filtered = filterNA && !hasMatrix;
+          const filtered = filterNA && (!hasMatrix || df?.source !== 'default');
           /** @type {boolean | null} */ let applicable = null; let by = '';
-          if (filtered) { applicable = false; by = `filtre ${lv.applicabilityExpr}`; }
+          if (filtered) { applicable = false; by = filterLabel; }
           else if (fromMatrix !== null) { applicable = fromMatrix; by = `matrice : ${matrixBy}`; }
           else if (fromAttr !== null) { applicable = fromAttr; by = `attribut ${attr?.key} = ${attr?.raw}`; }
           if (!filtered && fromMatrix !== null && fromAttr !== null && fromMatrix !== fromAttr) {
@@ -394,7 +414,7 @@ function buildTraceability(input) {
         }
         const info = {
           uid, id: r.id, version: r.version, title: r.title, doc: doc.key, docName: doc.name, level: i, applicable,
-          applicability: filterApplies ? `filtre ${lv.applicabilityExpr}` : (isLeaf ? attrLeaf : attr) && !(isLeaf ? attrLeaf : attr)?.ignored ? `${(isLeaf ? attrLeaf : attr)?.key} = ${(isLeaf ? attrLeaf : attr)?.raw}` : '',
+          applicability: filterApplies ? filterLabel : (isLeaf ? attrLeaf : attr) && !(isLeaf ? attrLeaf : attr)?.ignored ? `${(isLeaf ? attrLeaf : attr)?.key} = ${(isLeaf ? attrLeaf : attr)?.raw}` : '',
           status, matrix: matrixLinks, targets,
           children: [...[...children.values()].map(c => ({ ...c, via: [...c.via], level: i + 1 })), ...deep.filter(d => !children.has(d.uid))],
           tests: tlinks, testStatus, isLeaf, issues: /** @type {Issue[]} */ ([])
@@ -450,6 +470,8 @@ function buildTraceability(input) {
               const refKids = t.kids.filter(u => children.get(u)?.via.has('reference'));
               const rows = t.rows.map(k => matrixLinks[k]);
               const inDoc = multi ? ` pour ${t.docName}` : '';
+              const dc = rows.filter(x => x.status === 'C' || x.status === 'PC');
+              if (t.filtered && dc.length) add({ type: 'applicability', severity: 'info', file: dc[0].file, row: dc[0].row, message: `${who} n'est pas applicable (${t.by}) mais est déclarée ${STATUS_LABEL[/** @type {string} */ (dc[0].status)]} dans ${dc[0].name}.` });
               // (N/A, TR, NC de matrice : signalés ci-dessus, ligne par ligne)
               if (t.applicable === false && refKids.length && !rows.some(x => x.status === 'NA')) {
                 add({ type: 'applicability', severity: 'info', message: `${who} n'est pas applicable à ${t.docName} (${t.by}) mais est citée par ${ids(refKids)}.` });

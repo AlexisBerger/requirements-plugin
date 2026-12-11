@@ -24,7 +24,7 @@
           },
           "documents": {
             "type": "array",
-            "description": "Documents du niveau : motifs glob (sans « / », comparés au nom du fichier, ex. « SRS_*.docx »), ou objets { files, alias } pour donner un nom court utilisable dans l'attribut d'applicabilité.",
+            "description": "Documents du niveau : motifs glob (sans « / », comparés au nom du fichier, ex. « SRS_*.docx »), ou objets { files, alias, applicability } pour donner un nom court (attribut d'applicabilité) ou un filtre d'applicabilité propre au document.",
             "items": {
               "anyOf": [
                 {
@@ -54,6 +54,10 @@
                         }
                       ],
                       "description": "Nom(s) court(s) du document dans l'attribut d'applicabilité des exigences du niveau supérieur (ex. « IHM »)."
+                    },
+                    "applicability": {
+                      "type": "string",
+                      "description": "Filtre d'applicabilité propre à ce(s) document(s), à la place de celui du niveau / par défaut : seules les exigences qui y répondent sont applicables (ex. « Allocation ~ BACK »). Chaîne vide : toutes applicables."
                     }
                   }
                 }
@@ -62,7 +66,7 @@
           },
           "applicability": {
             "type": "string",
-            "description": "Filtre d'applicabilité des exigences du niveau (syntaxe du filtre par attributs, ex. « Allocation ~ BACK ») : une exigence qui n'y répond pas n'est pas applicable aux documents enfants SANS matrice déclarée. Pour un document enfant couvert par une matrice, la matrice décide (N/A)."
+            "description": "Filtre d'applicabilité du niveau (syntaxe du filtre par attributs) : seules les exigences qui y répondent sont applicables (ex. « Allocation ~ BACK » = seulement celles dont l'attribut Allocation contient BACK). Surchargeable par document (documents[].applicability). S'applique à tous les documents enfants, y compris ceux reliés par une matrice."
           },
           "allVersions": {
             "type": "boolean",
@@ -78,7 +82,7 @@
     },
     "applicability": {
       "type": "string",
-      "description": "Filtre d'applicabilité par défaut pour tous les niveaux (ne s'applique pas aux couples de documents reliés par une matrice)."
+      "description": "Filtre d'applicabilité par défaut (niveaux et documents sans filtre propre) : seules les exigences qui y répondent sont applicables. Ne s'applique pas aux couples de documents reliés par une matrice (la matrice décide)."
     },
     "checkVersions": {
       "type": "boolean",
