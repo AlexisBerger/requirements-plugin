@@ -794,6 +794,25 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     for (const [raw, st] of Object.entries({ 'N/A - hors périmètre': 'NA', 'NA*': 'NA', 'C : voir note': 'C', 'Conforme partiellement': 'PC', 'PC (lot 2)': 'PC', 'Conforme ?': null, 'peut-être': null })) assert.strictEqual(normalizeStatus(raw), st, raw);
   });
 
+  test('traçabilité : C dans la matrice sans exigence enfant ni test → « déclarée sans lien »', () => {
+    const m = new SpecModel();
+    m.options = { ...DEFAULT_OPTIONS };
+    m.setSpec('s', { name: 'SYS_v1.docx', path: '/x/SYS_v1.docx', text: '[S-001/1] (S)\nT.\n[ReqEnd]' });
+    m.setSpec('p', { name: 'SRS_v1.docx', path: '/x/SRS_v1.docx', text: ['P-001', 'P-002', 'P-003', 'P-004'].map(id => `[${id}/1] (T)\nCouvre S-001.\n[ReqEnd]`).join('\n') });
+    m.setSpec('c', { name: 'SDD_v1.docx', path: '/x/SDD_v1.docx', text: '[C-001/1] (C)\nCouvre P-002.\n[ReqEnd]' });
+    m.rebuild();
+    const e = (id, st) => ({ parentId: id, status: st, rawStatus: st, childIds: [], extra: {}, row: 2, sheet: 'F' });
+    const mats = [{ file: 'm.xlsx', name: 'm.xlsx', parent: 'SRS_*', child: 'SDD_*', matrix: /** @type {any} */ ({ entries: [e('P-001', 'C'), e('P-002', 'C'), e('P-003', 'PC'), e('P-004', 'C')], columns: {}, warnings: [] }) }];
+    const tests = [{ key: 't1', id: 'TC-1', name: 'TC-1', source: 'S', reqs: [{ id: 'P-004' }], results: [{ verdict: 'PASS', raw: 'PASS', source: 'S' }] }];
+    const r = buildTraceability({ model: m, levels: [{ name: 'S', documents: ['SYS_*'] }, { name: 'L', documents: ['SRS_*'] }, { name: 'C', documents: ['SDD_*'] }], matrices: mats, tests: /** @type {any} */ (tests) });
+    const st = Object.fromEntries([...r.reqs.values()].filter(q => q.id.startsWith('P')).map(q => [q.id, q.status]));
+    // P-001 / P-003 : rien ne les couvre ; P-002 : exigence enfant ; P-004 : test
+    assert.deepStrictEqual(st, { 'P-001': 'UNLINKED', 'P-002': 'C', 'P-003': 'UNLINKED', 'P-004': 'C' });
+    const p1 = [...r.reqs.values()].find(q => q.id === 'P-001');
+    assert.ok(p1.issues.some(i => i.type === 'declared-without-link' && i.severity === 'warning' && i.row === 2 && /déclarée C dans m\.xlsx mais aucune exigence de SDD_v1\.docx ne la cite et aucun test ne la vérifie/.test(i.message)));
+    assert.ok(r.stats.find(x => x.docName === 'SRS_v1.docx').counts.UNLINKED === 2);
+  });
+
   // ----------------------------------------------------------------- vues dans VS Code (simulé)
   const waitTrace = async trace => {
     for (let i = 0; i < 400 && (!trace.result || trace.loading); i++) await new Promise(r => setTimeout(r, 25));

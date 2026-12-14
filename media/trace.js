@@ -12,9 +12,9 @@
   let query = '';
   let filterUids = null, filterError = '', expr = '';
 
-  const ORDER_COV = ['C', 'PC', 'TR', 'LINK', 'NC', 'NA', 'NONE'];
+  const ORDER_COV = ['C', 'PC', 'TR', 'LINK', 'UNLINKED', 'NC', 'NA', 'NONE'];
   const ORDER_TEST = ['PASS', 'STALE', 'FAIL', 'BLOCKED', 'NOT_RUN', 'UNTESTED', 'NA_TEST'];
-  const SHORT = { C: 'C', PC: 'PC', NC: 'NC', NA: 'N/A', TR: 'TR', LINK: 'Liée', NONE: 'Non couverte', PASS: 'Réussi', STALE: 'Réussi (version obsolète)', FAIL: 'Échec', BLOCKED: 'Bloqué', NOT_RUN: 'Non exécuté', UNTESTED: 'Non testée', NA_TEST: 'N/A' };
+  const SHORT = { C: 'C', PC: 'PC', NC: 'NC', NA: 'N/A', TR: 'TR', LINK: 'Liée', UNLINKED: 'Sans lien', NONE: 'Non couverte', PASS: 'Réussi', STALE: 'Réussi (version obsolète)', FAIL: 'Échec', BLOCKED: 'Bloqué', NOT_RUN: 'Non exécuté', UNTESTED: 'Non testée', NA_TEST: 'N/A' };
   const VERDICT_ICON = { PASS: '✔', STALE: '⚠', FAIL: '✘', BLOCKED: '⏸', NOT_RUN: '○', NA: '⊘' };
 
   /** Condition de filtre pour une cellule : égalité pour une valeur courte, « contient » pour un texte long. */

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.27.0
+- Traçabilité : une exigence déclarée **C ou PC** dans la matrice mais qu'**aucune exigence enfant ni aucun test** ne couvre a le statut **« Déclarée sans lien »** (avertissement, couleur d'avertissement) au lieu de C ; elle n'est plus comptée comme conforme. L'incohérence correspondante passe en avertissement et ouvre la ligne de la matrice.
+
 ## 1.26.2
 - Traçabilité : une exigence **N/A** dans une matrice, sans autre statut déclaré, est non applicable aussi aux documents enfants sans matrice (avant : « Non couverte » quand le niveau inférieur comptait un document sans matrice).
 - Matrices : statut suivi d'un commentaire reconnu (`N/A (hors périmètre)`, `N/A - voir SRS`, `NA*`, `C : voir note`, `PC (lot 2)`), ainsi que `N / A` et « Conforme partiellement » (avant : statut non reconnu → exigence « Non couverte »).

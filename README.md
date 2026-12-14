@@ -244,6 +244,7 @@ Commande **Traçabilité : Créer la configuration** : génère le fichier à pa
 
 ### Vues
 - **Couverture** : niveaux → documents (taux de couverture) → exigences avec leur statut, puis toute la chaîne en dessous (exigences enfants, statut de la matrice, tests et verdicts). Quand le niveau suivant compte plusieurs documents, une branche par document indique l'applicabilité (et d'où elle vient) et le statut. Les tests se parcourent aussi par source.
+- **Déclarée sans lien** (⚠) : exigence déclarée C ou PC dans la matrice alors qu'aucune exigence enfant ne la cite, qu'aucune exigence plus bas ne la trace directement et qu'aucun test ne la vérifie ; la couverture n'est pas comptée comme conforme.
 - **Statuts des tests** : réussi, **réussi sur une version obsolète** (⚠ : le test cite une version antérieure de l'exigence, à revoir), échec, bloqué, non exécuté, non testée ; pour une exigence, le plus défavorable de ses tests.
 - **Incohérences** : exigences non couvertes, absentes de la matrice, couvertes par une version obsolète (matrice, référence ou test), déclarées N/A, TR ou NC dans une matrice alors qu'une exigence enfant est liée (citation ou colonne enfant de la matrice), C / PC sans lien, applicabilité contradictoire, identifiants de matrice ou de test introuvables, doublons, statuts illisibles, tests en échec / bloqués / non exécutés, exigences non testées.
 - **Tableau de couverture** (icône tableau) : chaîne des niveaux avec barres de répartition (zone redimensionnable par le séparateur, repliable avec « Documents »), puis tableau du document choisi (statuts, colonnes des matrices, enfants, tests, incohérences). Filtres par statut, recherche, **filtre par expression** (`Lot = Lot 1; Couverture ~ NC; Non applicable à ~ IHM` : attributs, colonnes des matrices, `Couverture`, `Statut matrice`, `Parent`, `Test`, `Applicable`, `Applicable à`, `Non applicable à`, `Niveau`, `Incohérences`), colonne **Par document** (statut et applicabilité pour chaque document enfant), colonne **Exigences parents** pour les niveaux inférieurs, clic sur une cellule pour ajouter une condition, export CSV. Clic sur une exigence, une ligne de matrice ou un test : ouverture à l'endroit concerné.
@@ -270,7 +271,7 @@ vendor/pdfjs/   PDF.js (Apache-2.0)
 test/           tests (VS Code simulé) et générateur des exemples
 ```
 
-- `npm test` : 83 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
+- `npm test` : 84 tests (parseur, extraction Word/PDF, traçabilité, diff, matrices, tests, couverture, extension simulée).
 - `npm run sync` : recopie `src/configSchema.js` dans `package.json` après modification des paramètres.
 - `npm run package` : construit le `.vsix` sans outil externe (ou `npx @vscode/vsce package`).
 

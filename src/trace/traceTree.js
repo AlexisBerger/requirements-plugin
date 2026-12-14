@@ -23,12 +23,12 @@ const { filterSubject } = require('./traceIndex');
 /** Icône par statut de couverture / de test. */
 const STATUS_ICON = {
   C: ['pass-filled', 'testing.iconPassed'], PC: ['pass', 'charts.yellow'], TR: ['arrow-swap', 'charts.blue'],
-  LINK: ['link', 'charts.blue'], NC: ['error', 'testing.iconFailed'], NA: ['circle-slash', 'disabledForeground'],
+  LINK: ['link', 'charts.blue'], UNLINKED: ['warning', 'list.warningForeground'], NC: ['error', 'testing.iconFailed'], NA: ['circle-slash', 'disabledForeground'],
   NONE: ['circle-large-outline', 'list.warningForeground'],
   PASS: ['pass-filled', 'testing.iconPassed'], FAIL: ['error', 'testing.iconFailed'], BLOCKED: ['debug-pause', 'charts.orange'],
   NOT_RUN: ['circle-large-outline', 'testing.iconQueued'], STALE: ['warning', 'list.warningForeground'], UNTESTED: ['question', 'list.warningForeground'], NA_TEST: ['circle-slash', 'disabledForeground']
 };
-const SHORT = { C: 'C', PC: 'PC', NC: 'NC', NA: 'N/A', TR: 'TR', LINK: 'liée', NONE: 'non couverte', PASS: 'réussi', STALE: 'réussi sur version obsolète', FAIL: 'échec', BLOCKED: 'bloqué', NOT_RUN: 'non exécuté', UNTESTED: 'non testée', NA_TEST: 'N/A' };
+const SHORT = { C: 'C', PC: 'PC', NC: 'NC', NA: 'N/A', TR: 'TR', LINK: 'liée', UNLINKED: 'déclarée sans lien', NONE: 'non couverte', PASS: 'réussi', STALE: 'réussi sur version obsolète', FAIL: 'échec', BLOCKED: 'bloqué', NOT_RUN: 'non exécuté', UNTESTED: 'non testée', NA_TEST: 'N/A' };
 
 function icon(/** @type {string | null | undefined} */ status) {
   const s = STATUS_ICON[status || ''] || ['circle-outline', undefined];

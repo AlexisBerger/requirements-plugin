@@ -45,7 +45,7 @@ const { VERDICT_RANK } = require('./tests');
 
 const RANK = { C: 5, PC: 4, TR: 3, NC: 2, NA: 1 };
 /** Ordre du plus défavorable au plus favorable (statut d'une exigence applicable à plusieurs documents). */
-const WORST = { NONE: 0, NC: 1, PC: 2, LINK: 3, TR: 4, C: 5 };
+const WORST = { NONE: 0, UNLINKED: 0.5, NC: 1, PC: 2, LINK: 3, TR: 4, C: 5 };
 
 const ALL_VALUES = /^(oui|yes|y|o|x|tous|toutes|tout|all|applicable|true|vrai)$/;
 const NONE_VALUES = /^(non|no|n|n ?\/ ?a|na|aucun|aucune|none|sans objet|non applicable|false|faux|-|—)$/;
@@ -82,7 +82,7 @@ function attributeApplicability(r, key, targets) {
 /** Libellés des statuts (couverture et tests). */
 const LABELS = {
   C: 'Conforme (C)', PC: 'Partiellement conforme (PC)', NC: 'Non conforme (NC)', NA: 'Non applicable (N/A)', TR: 'Transférée (TR)',
-  LINK: 'Liée (sans statut déclaré)', NONE: 'Non couverte',
+  LINK: 'Liée (sans statut déclaré)', UNLINKED: 'Déclarée couverte sans lien (aucune exigence enfant ni test)', NONE: 'Non couverte',
   PASS: 'Test réussi', FAIL: 'Test en échec', BLOCKED: 'Test bloqué', NOT_RUN: 'Test non exécuté', STALE: 'Test réussi sur une version obsolète', UNTESTED: 'Non testée', NA_TEST: 'Test non applicable'
 };
 
@@ -314,6 +314,7 @@ function buildTraceability(input) {
           deep.push({ uid: /** @type {string} */ (c.uid), doc: /** @type {string} */ (c.specKey), level: j, via: ['reference'], citedVersion: cited,
             stale: checkVersions && !!cited && !!r.version && !sameVersion(cited, r.version), skip: true });
         }
+        const hasTests = (testsByReq.get(r.id) || []).length > 0;
         // Lignes de matrices, avec les documents enfants auxquels chacune s'applique
         const matrixLinks = [];
         for (const m of docMatrices) {
@@ -378,7 +379,12 @@ function buildTraceability(input) {
           }
           let status, source = 'matrix';
           if (applicable === false) status = 'NA';
-          else if (declared.length) status = declared.map(x => /** @type {string} */ (x.status)).reduce((a, b) => (RANK[b] > RANK[a] ? b : a));
+          else if (declared.length) {
+            status = declared.map(x => /** @type {string} */ (x.status)).reduce((a, b) => (RANK[b] > RANK[a] ? b : a));
+            // Déclarée C / PC dans la matrice mais rien ne la couvre réellement : ni exigence enfant de ce document,
+            // ni trace directe d'un niveau plus bas, ni test → « sans lien » (avertissement), pas « conforme »
+            if ((status === 'C' || status === 'PC') && !kids.length && !deep.length && !hasTests) status = 'UNLINKED';
+          }
           else if (kids.length && !hasMatrix && traceCompliance) {
             // Pas de matrice : conforme si une exigence enfant cite la version courante (sinon simple lien, signalé obsolète)
             source = 'trace';
@@ -493,7 +499,8 @@ function buildTraceability(input) {
                 add({ type: 'applicability', severity: 'info', message: `${who} n'est pas applicable à ${t.docName} (${t.by}) mais est citée par ${ids(refKids)}.` });
               }
               const dl = rows.filter(x => x.status === 'C' || x.status === 'PC');
-              if (dl.length && !t.kids.length) add({ type: 'declared-without-link', severity: 'info', message: `${who} est déclarée ${[...new Set(dl.map(x => STATUS_LABEL[/** @type {string} */ (x.status)]))].join('/')}${inDoc} mais aucune exigence de ${t.docName} ne la cite.` });
+              if (dl.length && !t.kids.length) add({ type: 'declared-without-link', severity: t.status === 'UNLINKED' ? 'warning' : 'info', file: dl[0].file, row: dl[0].row,
+                message: `${who} est déclarée ${[...new Set(dl.map(x => STATUS_LABEL[/** @type {string} */ (x.status)]))].join('/')}${inDoc} dans ${dl[0].name} mais aucune exigence de ${t.docName} ne la cite${t.status === 'UNLINKED' ? ' et aucun test ne la vérifie' : ''}.` });
             }
           }
         } else if (applicable && !tlinks.length) {
