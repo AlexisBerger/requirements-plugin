@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.26.2
+- Traçabilité : une exigence **N/A** dans une matrice, sans autre statut déclaré, est non applicable aussi aux documents enfants sans matrice (avant : « Non couverte » quand le niveau inférieur comptait un document sans matrice).
+- Matrices : statut suivi d'un commentaire reconnu (`N/A (hors périmètre)`, `N/A - voir SRS`, `NA*`, `C : voir note`, `PC (lot 2)`), ainsi que `N / A` et « Conforme partiellement » (avant : statut non reconnu → exigence « Non couverte »).
+
 ## 1.26.1
 - Traçabilité : une exigence **TR** sans autre statut déclaré (C, PC, NC) n'attend aucune exigence enfant — elle est non applicable aussi aux documents enfants sans matrice ou dont l'applicabilité n'est pas précisée (avant : « Non couverte » si un autre document enfant n'avait pas de matrice).
 

@@ -774,6 +774,26 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.ok(get('P-002').issues.some(i => i.type === 'applicability' && /n'est pas applicable à SRS_B_v1\.docx \(matrice : TR \(transférée\) dans ma\) mais est citée par B-001/.test(i.message)), get('P-002').issues.map(i => i.message).join('\n'));
   });
 
+  test('traçabilité : N/A dans une matrice, autre document enfant sans matrice → non applicable, statuts commentés', () => {
+    const m = new SpecModel();
+    m.options = { ...DEFAULT_OPTIONS };
+    m.setSpec('p', { name: 'SYS_v1.docx', path: '/x/SYS_v1.docx', text: ['P-001', 'P-002', 'P-003'].map(id => `[${id}/1] (T)\nTexte.\n[ReqEnd]`).join('\n') });
+    m.setSpec('a', { name: 'SRS_A_v1.docx', path: '/x/SRS_A_v1.docx', text: '[A-001/1] (A)\nCouvre P-003.\n[ReqEnd]' });
+    m.setSpec('b', { name: 'SRS_B_v1.docx', path: '/x/SRS_B_v1.docx', text: '[B-001/1] (B)\nT.\n[ReqEnd]' });
+    m.rebuild();
+    const { normalizeStatus } = require('../src/trace/matrix');
+    const e = (id, raw) => ({ parentId: id, status: normalizeStatus(raw), rawStatus: raw, childIds: [], extra: {}, row: 2, sheet: 'F' });
+    const mats = [{ file: 'ma', name: 'ma', child: 'SRS_A*', matrix: /** @type {any} */ ({ entries: [e('P-001', 'N/A (hors périmètre)'), e('P-002', 'N / A'), e('P-003', 'C')], columns: {}, warnings: [] }) }];
+    const r = buildTraceability({ model: m, levels: [{ name: 'S', documents: ['SYS_*'] }, { name: 'L', documents: ['SRS_*'] }], matrices: mats, tests: [] });
+    const get = id => [...r.reqs.values()].find(q => q.id === id);
+    for (const id of ['P-001', 'P-002']) {
+      assert.deepStrictEqual([get(id).applicable, get(id).status, get(id).targets.map(t => t.status).join()], [false, 'NA', 'NA,NA'], id);
+      assert.ok(!get(id).issues.some(i => i.type === 'uncovered' || i.type === 'matrix-bad-status'), id);
+    }
+    assert.strictEqual(get('P-003').status, 'C');
+    for (const [raw, st] of Object.entries({ 'N/A - hors périmètre': 'NA', 'NA*': 'NA', 'C : voir note': 'C', 'Conforme partiellement': 'PC', 'PC (lot 2)': 'PC', 'Conforme ?': null, 'peut-être': null })) assert.strictEqual(normalizeStatus(raw), st, raw);
+  });
+
   // ----------------------------------------------------------------- vues dans VS Code (simulé)
   const waitTrace = async trace => {
     for (let i = 0; i < 400 && (!trace.result || trace.loading); i++) await new Promise(r => setTimeout(r, 25));

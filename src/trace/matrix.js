@@ -22,10 +22,19 @@ const { fold } = require('../core/attrFilter');
 
 /** Statut normalisé (C, PC, NC, NA, TR) ou null si non reconnu. */
 function normalizeStatus(/** @type {string} */ raw) {
-  const s = fold(raw).replace(/[\s._-]+/g, ' ').trim();
+  const exact = statusOf(raw);
+  if (exact) return exact;
+  // Statut suivi d'un commentaire : « N/A (voir SRS) », « N/A - hors périmètre », « NA* », « C : voir note »
+  const head = String(raw || '').split(/\s*[(\[*:;,]|\s+[-–—]\s+|\r?\n/)[0];
+  return head && head.trim() !== String(raw || '').trim() ? statusOf(head) : null;
+}
+
+/** Statut d'une valeur complète. @param {string} raw */
+function statusOf(raw) {
+  const s = fold(raw).replace(/\s*\/\s*/g, '/').replace(/[\s._-]+/g, ' ').trim();
   if (!s) return null;
   if (/^(c|compliant|conforme|ok|couvert|covered|yes|oui)$/.test(s)) return 'C';
-  if (/^(pc|partially compliant|partiellement (conforme|couvert)|partiel|partial|partly compliant)$/.test(s)) return 'PC';
+  if (/^(pc|partially compliant|partiellement (conforme|couvert)|(conforme|couvert) partiellement|partiel|partial|partly compliant)$/.test(s)) return 'PC';
   if (/^(nc|non compliant|not compliant|non conforme|non couvert|ko|no|non)$/.test(s)) return 'NC';
   if (/^(n ?a|not applicable|non applicable|sans objet|s ?o|nap)$/.test(s.replace(/\//g, ' '))) return 'NA';
   if (/^(tr|transfert|transfere|transferred|transfer|transferee)$/.test(s)) return 'TR';
