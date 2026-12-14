@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.29.0
+- Tableau de couverture : **filtre par type d'incohérence** (liste déroulante : toutes les exigences, avec incohérence, sans incohérence, ou un type précis avec le nombre d'exigences concernées ; conservé).
+- Vue Incohérences : sous chaque type, les incohérences sont **regroupées par document** (document de l'exigence ; à défaut la matrice ou la source du test), avec leur nombre.
+
 ## 1.28.0
 - Traçabilité : **filtre de périmètre `filter`** dans `traceability.json` (racine, niveau ou document) — ex. `"filter": "Product Version < 3"` : seules les exigences qui y répondent sont prises en compte ; les autres sont ignorées (ni couverture, ni incohérence, ni comptage ; « n hors périmètre » dans le tableau). Les lignes de matrice et les tests qui citent une exigence hors périmètre ne sont pas signalés comme inconnus.
 - Filtres : `<`, `<=`, `>`, `>=` comparent les numéros de version (`V2`, `v3.1`, `2.0.1`, `Version 2.5`, `3` = `3.0`).

@@ -878,6 +878,19 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.ok(issues.badge && issues.badge.value === trace.result.issues.length, 'badge du nombre d\'incohérences');
     const groups = issues.treeDataProvider.getChildren();
     assert.ok(groups.length >= 10);
+    // Chaque type d'incohérence est regroupé par document (ou matrice / source de test)
+    const ip = issues.treeDataProvider;
+    const stale = groups.find(g => g.type === 'stale-coverage');
+    const sdocs = ip.getChildren(stale);
+    assert.ok(sdocs.length >= 1 && sdocs.every(d => d.doc !== undefined));
+    assert.deepStrictEqual(sdocs.map(d => ip.getTreeItem(d).label), [...sdocs.map(d => d.doc)].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
+    const total = sdocs.reduce((a, d) => a + ip.getChildren(d).length, 0);
+    assert.strictEqual(total, trace.result.issues.filter(i => i.type === 'stale-coverage').length);
+    assert.strictEqual(ip.getTreeItem(sdocs[0]).description, String(ip.getChildren(sdocs[0]).length));
+    const unk = groups.find(g => g.type === 'matrix-unknown-parent');
+    assert.deepStrictEqual(ip.getChildren(unk).map(d => d.doc), ['Matrice_SRS_vs_SYS.xlsx'], 'incohérence de matrice : regroupée sous la matrice');
+    const failed = groups.find(g => g.type === 'test-failed');
+    assert.ok(ip.getChildren(failed).every(d => /\.(docx|pdf)$/.test(d.doc)), 'échec de test : sous le document de l\'exigence');
     // Filtre (colonne de matrice) appliqué à l'arbre
     trace.setFilter('Lot = Lot 1');
     const filtered = cov.getChildren(docs[0]).map(n => cov.getTreeItem(n).label.split(/[\s/]/)[0]);

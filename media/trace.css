@@ -86,3 +86,5 @@ a.test.v-STALE { color: var(--vscode-editorWarning-foreground, #cca700); }
 body.resizing, body.resizing * { cursor: row-resize !important; user-select: none !important; }
 #tablewrap { min-height: 120px; }
 .pill.has-appl { text-decoration: underline dotted; text-underline-offset: 2px; }
+#issueType { max-width: 280px; }
+#issueType.on { outline: 1px solid var(--vscode-focusBorder, #007fd4); }

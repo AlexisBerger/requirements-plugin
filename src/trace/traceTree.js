@@ -287,6 +287,20 @@ class IssuesTreeProvider {
     trace.onDidChange(() => this._onDidChange.fire(undefined));
   }
 
+  /** Document (ou source) auquel se rapporte une incohérence : celui de l'exigence, sinon la matrice / le test. */
+  groupOf(/** @type {any} */ is) {
+    const r = /** @type {any} */ (this.trace.result);
+    if (is.uid) {
+      const info = r.reqs.get(is.uid);
+      const q = this.trace.index.model.byUid.get(is.uid);
+      const name = info?.docName || (q ? this.trace.index.model.specs.get(/** @type {string} */ (q.specKey))?.name : '');
+      if (name) return path.basename(name);
+    }
+    if (is.test) { const t = r.tests.find((/** @type {any} */ x) => x.key === is.test); if (t) return t.source; }
+    if (is.file) return path.basename(is.file);
+    return 'Configuration';
+  }
+
   /** @param {any} [n] */
   getChildren(n) {
     const r = this.trace.result;
@@ -296,24 +310,40 @@ class IssuesTreeProvider {
       const order = Object.keys(ISSUE_TYPES);
       return types.sort((a, b) => order.indexOf(a) - order.indexOf(b)).map(type => ({ type }));
     }
-    if (n.type && n.i === undefined) return r.issues.map((is, i) => ({ is, i })).filter(x => x.is.type === n.type).map(x => ({ type: n.type, i: x.i }));
+    const ofType = r.issues.map((is, i) => ({ is, i })).filter(x => x.is.type === n.type);
+    // Type → documents → incohérences
+    if (n.doc === undefined) {
+      const docs = [...new Set(ofType.map(x => this.groupOf(x.is)))];
+      return docs.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).map(doc => ({ type: n.type, doc }));
+    }
+    if (n.i === undefined) return ofType.filter(x => this.groupOf(x.is) === n.doc).map(x => ({ type: n.type, doc: n.doc, i: x.i }));
     return [];
   }
 
   /** @param {any} n */
   getTreeItem(n) {
     const r = /** @type {any} */ (this.trace.result);
-    if (n.i === undefined) {
+    const sevOf = (/** @type {any[]} */ list) => list.some(i => i.severity === 'error') ? 'error' : list.some(i => i.severity === 'warning') ? 'warning' : 'info';
+    if (n.doc === undefined) {
       const list = r.issues.filter((/** @type {any} */ i) => i.type === n.type);
-      const sev = list.some((/** @type {any} */ i) => i.severity === 'error') ? 'error' : list.some((/** @type {any} */ i) => i.severity === 'warning') ? 'warning' : 'info';
       const it = new vscode.TreeItem(ISSUE_TYPES[n.type] || n.type, vscode.TreeItemCollapsibleState.Collapsed);
       it.id = 'itype:' + n.type;
       it.description = String(list.length);
-      it.iconPath = severityIcon(sev);
+      it.iconPath = severityIcon(sevOf(list));
+      return it;
+    }
+    if (n.i === undefined) {
+      const list = r.issues.filter((/** @type {any} */ i) => i.type === n.type && this.groupOf(i) === n.doc);
+      const it = new vscode.TreeItem(n.doc, vscode.TreeItemCollapsibleState.Collapsed);
+      it.id = `idoc:${n.type}:${n.doc}`;
+      it.description = String(list.length);
+      it.iconPath = new vscode.ThemeIcon(/\.(xlsx?|csv)$/i.test(n.doc) ? 'table' : /\.(robot|xml)$/i.test(n.doc) ? 'beaker' : 'file');
+      it.tooltip = `${list.length} incohérence(s) « ${ISSUE_TYPES[n.type] || n.type} » — ${n.doc}`;
       return it;
     }
     const is = r.issues[n.i];
     const it = new vscode.TreeItem(is.message, vscode.TreeItemCollapsibleState.None);
+    it.id = `iss:${n.i}`;
     it.iconPath = severityIcon(is.severity);
     it.tooltip = is.message;
     if (is.uid) it.command = { command: 'specNav.revealRequirement', title: 'Afficher', arguments: [is.uid] };

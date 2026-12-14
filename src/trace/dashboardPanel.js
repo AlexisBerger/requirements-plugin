@@ -4,7 +4,7 @@
 const vscode = require('vscode');
 const path = require('path');
 const { webviewHtml } = require('../ui/webview');
-const { LABELS } = require('./engine');
+const { LABELS, ISSUE_TYPES } = require('./engine');
 const { parseFilter, matchesFilter } = require('../core/attrFilter');
 const { filterSubject } = require('./traceIndex');
 
@@ -103,7 +103,7 @@ class TraceDashboard {
     this.panel.webview.postMessage({
       type: 'data',
       levels: r.levels, testsName: r.testsName, stats: r.stats, testsCount: r.tests.length, verdicts,
-      issuesCount: r.issues.length, selected: this.selected, rows, columns, labels: LABELS,
+      issuesCount: r.issues.length, selected: this.selected, rows, columns, labels: LABELS, issueTypes: ISSUE_TYPES,
       filter: { expr: this.expr, ...this.evalFilter() }, loading: this.trace.loading
     });
   }

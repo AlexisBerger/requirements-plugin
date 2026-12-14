@@ -9,6 +9,8 @@
   // Zone des documents (chaîne des niveaux) : hauteur choisie par l'utilisateur (null = automatique), repliée ou non
   let ovHeight = typeof saved.ovHeight === 'number' ? saved.ovHeight : null;
   let ovCollapsed = !!saved.ovCollapsed;
+  // Filtre par type d'incohérence : '' (toutes les exigences), '*' (avec incohérence), '-' (sans), ou un type
+  let issueFilter = typeof saved.issueFilter === 'string' ? saved.issueFilter : '';
   let query = '';
   let filterUids = null, filterError = '', expr = '';
 
@@ -29,7 +31,7 @@
   /** Statut affiché d'une ligne (non applicable → N/A). */
   const keyOf = r => r.applicable ? r.status : (r.isLeaf ? 'NA_TEST' : 'NA');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const persist = () => vscode.setState({ statusFilter: [...statusFilter], ovHeight, ovCollapsed });
+  const persist = () => vscode.setState({ statusFilter: [...statusFilter], ovHeight, ovCollapsed, issueFilter });
 
   window.addEventListener('message', e => {
     const m = e.data;
@@ -86,7 +88,28 @@
     return order.map(k => `<button class="chip f-${k}${statusFilter.has(k) ? ' on' : ''}" data-status="${k}" title="${esc(D.labels[k] || k)}"><span class="sw s-${k}"></span>${esc(SHORT[k])} <b>${D.rows.filter(r => keyOf(r) === k).length}</b></button>`).join('');
   }
 
+  /** Liste déroulante des types d'incohérence présents dans le document (avec leur nombre d'exigences). */
+  function issueSelect() {
+    const n = {};
+    for (const r of D.rows) for (const t of new Set(r.issues.map(i => i.type))) n[t] = (n[t] || 0) + 1;
+    const order = Object.keys(D.issueTypes || {});
+    const types = Object.keys(n).sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    if (issueFilter && !['*', '-'].includes(issueFilter) && !n[issueFilter]) types.push(issueFilter);
+    const withIssue = D.rows.filter(r => r.issues.length).length;
+    const opt = (v, label) => `<option value="${esc(v)}"${v === issueFilter ? ' selected' : ''}>${esc(label)}</option>`;
+    return `<select id="issueType" title="Filtrer les exigences par type d'incohérence"${issueFilter ? ' class="on"' : ''}>
+      ${opt('', 'Incohérences : toutes les exigences')}
+      ${opt('*', `Avec incohérence (${withIssue})`)}
+      ${opt('-', `Sans incohérence (${D.rows.length - withIssue})`)}
+      ${types.length ? '<option disabled>──────────</option>' : ''}
+      ${types.map(t => opt(t, `${(D.issueTypes || {})[t] || t} (${n[t] || 0})`)).join('')}
+    </select>`;
+  }
+
   const visible = r => {
+    if (issueFilter === '*' && !r.issues.length) return false;
+    if (issueFilter === '-' && r.issues.length) return false;
+    if (issueFilter && !['*', '-'].includes(issueFilter) && !r.issues.some(i => i.type === issueFilter)) return false;
     const st = keyOf(r);
     if (statusFilter.size && !statusFilter.has(st)) return false;
     if (filterUids && !filterUids.has(r.uid)) return false;
@@ -151,6 +174,7 @@
           <input type="search" id="expr" placeholder="Filtre : Lot = Lot 1; Responsable ~ Martin; Couverture ~ NC; Priorité = Haute" value="${esc(expr)}"
             title="Même syntaxe que le filtre par attributs (« ; » = et, « a | b » = l'une des valeurs, « || » = ou entre groupes). Champs : attributs de l'exigence, colonnes des matrices, Couverture, Statut matrice, Parent, Test, Applicable, Applicable à, Non applicable à, Niveau, Incohérences. Cliquez une cellule pour ajouter une condition.">
           ${filterError ? `<span class="error">${esc(filterError)}</span>` : ''}
+          ${issueSelect()}
           <button id="toTree" title="Appliquer ce filtre à l'arbre de couverture">Filtrer l'arbre</button>
           <button id="csv">Exporter CSV</button>
           ${D.loading ? '<span class="muted">mise à jour…</span>' : ''}
@@ -211,6 +235,7 @@
     app.querySelectorAll('a[data-test]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); vscode.postMessage({ type: 'openTest', key: a.getAttribute('data-test') }); }));
     document.getElementById('csv').addEventListener('click', () => vscode.postMessage({ type: 'exportCsv', uids: D.rows.filter(visible).map(r => r.uid) }));
     document.getElementById('toTree').addEventListener('click', () => vscode.postMessage({ type: 'applyToTree' }));
+    document.getElementById('issueType').addEventListener('change', ev => { issueFilter = ev.target.value; persist(); render(); });
   }
 
   vscode.postMessage({ type: 'ready' });
