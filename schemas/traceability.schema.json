@@ -58,6 +58,10 @@
                     "applicability": {
                       "type": "string",
                       "description": "Filtre d'applicabilité propre à ce(s) document(s), à la place de celui du niveau / par défaut : seules les exigences qui y répondent sont applicables (ex. « Allocation ~ BACK »). Chaîne vide : toutes applicables."
+                    },
+                    "filter": {
+                      "type": "string",
+                      "description": "Périmètre : seules les exigences qui répondent à ce filtre (syntaxe du filtre par attributs, ex. « Product Version < 3 ») sont prises en compte dans la traçabilité ; les autres sont ignorées (ni couverture, ni incohérence, ni comptage). À la différence d'« applicability », qui les garde en « Non applicable ». Pour ce(s) document(s) ; chaîne vide = toutes les exigences."
                     }
                   }
                 }
@@ -76,6 +80,10 @@
           "applicabilityAttribute": {
             "type": "string",
             "description": "Attribut des exigences du niveau qui indique à quels documents du niveau suivant elles s'appliquent : Oui / Non, ou liste de documents (nom, famille ou alias, séparés par « , » « ; » « et »). Ex. « Applicabilité »."
+          },
+          "filter": {
+            "type": "string",
+            "description": "Périmètre : seules les exigences qui répondent à ce filtre (syntaxe du filtre par attributs, ex. « Product Version < 3 ») sont prises en compte dans la traçabilité ; les autres sont ignorées (ni couverture, ni incohérence, ni comptage). À la différence d'« applicability », qui les garde en « Non applicable ». Pour les documents de ce niveau (surchargeable par document)."
           }
         }
       }
@@ -377,6 +385,10 @@
       "type": "boolean",
       "default": true,
       "description": "Sans matrice de compliance déclarée entre un document et un document enfant, la compliance découle de la traçabilité définie dans le document enfant : une exigence citée (version courante) par une exigence enfant est conforme (C). false : simple lien (« Liée »)."
+    },
+    "filter": {
+      "type": "string",
+      "description": "Périmètre : seules les exigences qui répondent à ce filtre (syntaxe du filtre par attributs, ex. « Product Version < 3 ») sont prises en compte dans la traçabilité ; les autres sont ignorées (ni couverture, ni incohérence, ni comptage). À la différence d'« applicability », qui les garde en « Non applicable ». Valeur par défaut pour tous les niveaux et documents."
     }
   }
 }

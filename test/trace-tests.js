@@ -813,6 +813,32 @@ module.exports = (test, { ROOT, EX, VENDOR, ctx }) => {
     assert.ok(r.stats.find(x => x.docName === 'SRS_v1.docx').counts.UNLINKED === 2);
   });
 
+  test('traçabilité : filtre de périmètre « filter » (Product Version < 3), par défaut / niveau / document', () => {
+    const m = new SpecModel();
+    m.options = { ...DEFAULT_OPTIONS };
+    m.setSpec('p', { name: 'SYS_v1.docx', path: '/x/SYS_v1.docx', text: [['P-001', 'V2'], ['P-002', '3.1'], ['P-003', '2.0.1'], ['P-004', '']].map(([id, v]) => `[${id}/1] (T)\nTexte.\n${v ? `Product Version : ${v}\n` : ''}[ReqEnd]`).join('\n') });
+    m.setSpec('c', { name: 'SRS_v1.docx', path: '/x/SRS_v1.docx', text: '[C-001/1] (C)\nCouvre P-001 et P-002.\nProduct Version : 2\n[ReqEnd]\n[C-002/1] (D)\nT.\nProduct Version : 5\n[ReqEnd]' });
+    m.rebuild();
+    const e = (id, st, kids = []) => ({ parentId: id, status: st, rawStatus: st, childIds: kids.map(k => ({ id: k })), extra: {}, row: 2, sheet: 'F' });
+    const mats = [{ file: 'm', name: 'm', child: 'SRS_*', matrix: /** @type {any} */ ({ entries: [e('P-001', 'C', ['C-001']), e('P-002', 'C', ['C-002'])], columns: {}, warnings: [] }) }];
+    const tests = [{ key: 't', id: 'TC-1', name: 'TC-1', source: 'S', reqs: [{ id: 'C-002' }, { id: 'P-002' }], results: [] }];
+    const L = [{ name: 'S', documents: ['SYS_*'] }, { name: 'L', documents: ['SRS_*'] }];
+    const r = buildTraceability({ model: m, levels: L, filter: 'Product Version < 3', matrices: mats, tests: /** @type {any} */ (tests) });
+    const ids = [...r.reqs.values()].map(q => q.id).sort();
+    // P-002 (3.1), P-004 (sans version) et C-002 (5) hors périmètre : absents, sans incohérence
+    assert.deepStrictEqual(ids, ['C-001', 'P-001', 'P-003']);
+    assert.ok(!r.issues.some(i => /P-002|P-004|C-002/.test(i.message)), r.issues.map(i => i.message).join('\n'));
+    assert.deepStrictEqual(r.stats.map(x => `${x.docName}:${x.total}+${x.outOfScope}`), ['SYS_v1.docx:2+2', 'SRS_v1.docx:1+1']);
+    // Surcharge par niveau puis par document
+    const r2 = buildTraceability({ model: m, levels: [{ ...L[0], filter: 'Product Version >= 3' }, L[1]], filter: 'Product Version < 3', matrices: [], tests: [] });
+    assert.deepStrictEqual([...r2.reqs.values()].map(q => q.id).sort(), ['C-001', 'P-002']);
+    const r3 = buildTraceability({ model: m, levels: [{ name: 'S', documents: [{ files: 'SYS_*', filter: '' }] }, L[1]], filter: 'Product Version < 3', matrices: [], tests: [] });
+    assert.deepStrictEqual([...r3.reqs.values()].map(q => q.id).sort(), ['C-001', 'P-001', 'P-002', 'P-003', 'P-004']);
+    // Filtre invalide : signalé, sans exclusion
+    const r4 = buildTraceability({ model: m, levels: L, filter: 'Product Version <', matrices: [], tests: [] });
+    assert.ok(r4.issues.some(i => i.type === 'config' && /filtre « filter » invalide/.test(i.message)));
+  });
+
   // ----------------------------------------------------------------- vues dans VS Code (simulé)
   const waitTrace = async trace => {
     for (let i = 0; i < 400 && (!trace.result || trace.loading); i++) await new Promise(r => setTimeout(r, 25));

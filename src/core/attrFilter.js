@@ -95,7 +95,19 @@ function fieldValues(/** @type {Requirement} */ r, /** @type {string} */ key, /*
 function compare(/** @type {string} */ a, /** @type {string} */ b) {
   const na = Number(String(a).replace(',', '.')), nb = Number(String(b).replace(',', '.'));
   if (!Number.isNaN(na) && !Number.isNaN(nb) && String(a).trim() && String(b).trim()) return na - nb;
+  // Numéros de version : « V2 », « v3.1 », « 2.0.1 », « Version 2.5 » (segments comparés numériquement, 3 = 3.0)
+  const va = versionParts(a), vb = versionParts(b);
+  if (va && vb) {
+    for (let i = 0; i < Math.max(va.length, vb.length); i++) { const d = (va[i] || 0) - (vb[i] || 0); if (d) return d; }
+    return 0;
+  }
   return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+}
+
+/** Segments numériques d'une valeur de version (« V2.1 » → [2, 1]), ou null. @param {string} v */
+function versionParts(v) {
+  const m = /^\s*(?:version|ver\.?|v)?\s*(\d+(?:[.,]\d+)*)\s*$/i.exec(String(v));
+  return m ? m[1].split(/[.,]/).map(Number) : null;
 }
 
 /**

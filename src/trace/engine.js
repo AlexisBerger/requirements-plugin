@@ -37,8 +37,8 @@ const { VERDICT_RANK } = require('./tests');
  * @typedef {import('./matrix').Matrix} Matrix
  * @typedef {import('./matrix').MatrixEntry} MatrixEntry
  * @typedef {import('./tests').TestCase} TestCase
- * @typedef {string | { files: string, alias?: string | string[], applicability?: string }} DocPattern
- * @typedef {{ name: string, documents: DocPattern[], applicability?: string, applicabilityAttribute?: string, allVersions?: boolean }} LevelConfig
+ * @typedef {string | { files: string, alias?: string | string[], applicability?: string, filter?: string }} DocPattern
+ * @typedef {{ name: string, documents: DocPattern[], applicability?: string, applicabilityAttribute?: string, filter?: string, allVersions?: boolean }} LevelConfig
  * @typedef {{ file: string, name: string, parent?: string | string[], child?: string | string[], matrix?: Matrix, error?: string }} MatrixInput
  * @typedef {{ type: string, severity: 'error'|'warning'|'info', message: string, uid?: string, file?: string, row?: number, test?: string, level?: number }} Issue
  */
@@ -115,7 +115,7 @@ const ISSUE_TYPES = {
 /**
  * @param {{
  *   model: import('../core/model').SpecModel,
- *   levels: LevelConfig[], applicability?: string, applicabilityAttribute?: string, complianceWithoutMatrix?: boolean,
+ *   levels: LevelConfig[], applicability?: string, applicabilityAttribute?: string, filter?: string, complianceWithoutMatrix?: boolean,
  *   matrices: MatrixInput[], tests: TestCase[], testsName?: string,
  *   checkVersions?: boolean
  * }} input
@@ -127,11 +127,14 @@ function buildTraceability(input) {
   const traceCompliance = input.complianceWithoutMatrix !== false;
   /** @type {Issue[]} */ const issues = [];
   const specs = [...model.specs.values()].filter(s => !s.error);
+  /** Identifiants exclus du périmètre par un filtre (« filter ») : ni couverts, ni signalés comme inconnus. */
+  /** @type {Set<string>} */ const outOfScope = new Set();
+  /** @type {Map<string, any>} */ const scopeFilters = new Map();
 
   // 1. Documents de chaque niveau (dernière version de chaque document, sauf allVersions)
   /** @type {Map<string, number>} */ const docLevel = new Map();
   const levels = input.levels.map((lv, i) => {
-    const patterns = (lv.documents || []).map(d => typeof d === 'string' ? { files: d, alias: [], applicability: undefined } : { files: d.files, alias: d.alias ? [].concat(/** @type {any} */ (d.alias)) : [], applicability: d.applicability });
+    const patterns = (lv.documents || []).map(d => typeof d === 'string' ? { files: d, alias: [], applicability: undefined, filter: undefined } : { files: d.files, alias: d.alias ? [].concat(/** @type {any} */ (d.alias)) : [], applicability: d.applicability, filter: d.filter });
     const matching = (/** @type {Spec} */ s) => patterns.filter(g => globMatchesDoc(g.files, s.name, s.path));
     let docs = specs.filter(s => matching(s).length);
     if (!lv.allVersions) {
@@ -144,6 +147,27 @@ function buildTraceability(input) {
     }
     const base = (/** @type {Spec} */ d) => d.name.split(/[\\/]/).pop() || d.name;
     docs.sort((a, b) => base(a).localeCompare(base(b), undefined, { numeric: true }));
+    // Périmètre (« filter », document > niveau > défaut) : seules les exigences qui y répondent sont prises en compte ;
+    // les autres sont ignorées comme si elles n'existaient pas (pas de couverture, pas d'incohérence).
+    docs = docs.map(d => {
+      const own = matching(d).find(g => g.filter !== undefined && g.filter !== null);
+      const expr = String(own ? own.filter : lv.filter ?? input.filter ?? '').trim();
+      if (!expr) return d;
+      let f = scopeFilters.get(expr);
+      if (f === undefined) {
+        try { f = parseFilter(expr); } catch (e) {
+          f = null;
+          issues.push({ type: 'config', severity: 'error', message: `${own ? d.name : `Niveau « ${lv.name} »`} : filtre « filter » invalide (${/** @type {Error} */ (e).message}).`, level: i });
+        }
+        scopeFilters.set(expr, f);
+      }
+      if (!f) return d;
+      const kept = d.requirements.filter(q => matchesFilter(q, f, d.name));
+      if (kept.length === d.requirements.length) return d;
+      const keptIds = new Set(kept.map(q => q.id));
+      for (const q of d.requirements) if (!keptIds.has(q.id)) outOfScope.add(q.id);
+      return /** @type {Spec} */ ({ ...d, requirements: kept, byId: new Map([...d.byId].filter(([id]) => keptIds.has(id))), scopeFilter: expr, excludedCount: d.requirements.length - kept.length, orig: d });
+    });
     for (const d of docs) {
       if (docLevel.has(d.key) && docLevel.get(d.key) !== i) {
         issues.push({ type: 'config', severity: 'warning', message: `${d.name} appartient à deux niveaux (« ${input.levels[/** @type {number} */ (docLevel.get(d.key))].name} » et « ${lv.name} »).`, level: i });
@@ -196,7 +220,7 @@ function buildTraceability(input) {
     else {
       // Déduit : document(s) contenant le plus d'identifiants parents
       const score = new Map();
-      for (const e of out.entries) for (const d of allDocs) if (d.byId.has(e.parentId)) score.set(d, (score.get(d) || 0) + 1);
+      for (const e of out.entries) for (const d of allDocs) if ((/** @type {any} */ (d).orig || d).byId.has(e.parentId)) score.set(d, (score.get(d) || 0) + 1);
       const best = Math.max(0, ...score.values());
       out.parentDocs = [...score].filter(([, n]) => n === best && n > 0).map(([d]) => d);
     }
@@ -214,11 +238,13 @@ function buildTraceability(input) {
     // Contrôles ligne à ligne
     /** @type {Map<string, MatrixEntry>} */ const seen = new Map();
     for (const e of out.entries) {
+      // Exigence hors périmètre (« filter ») : ligne ignorée
+      if (outOfScope.has(e.parentId) && !findIn(out.parentDocs.length ? out.parentDocs : allDocs, e.parentId)) continue;
       if (out.parentDocs.length && !findIn(out.parentDocs, e.parentId)) {
         issues.push({ type: 'matrix-unknown-parent', severity: 'warning', message: `${mi.name} (ligne ${e.row}) : ${e.parentId} n'existe pas dans ${out.parentDocs.map(d => d.name).join(', ')}.`, file: mi.file, row: e.row });
       }
       for (const c of e.childIds) {
-        if (!findIn(out.childDocs.length ? out.childDocs : allDocs, c.id)) issues.push({ type: 'matrix-unknown-child', severity: 'warning', message: `${mi.name} (ligne ${e.row}) : exigence enfant ${c.id} introuvable.`, file: mi.file, row: e.row });
+        if (!outOfScope.has(c.id) && !findIn(out.childDocs.length ? out.childDocs : allDocs, c.id)) issues.push({ type: 'matrix-unknown-child', severity: 'warning', message: `${mi.name} (ligne ${e.row}) : exigence enfant ${c.id} introuvable.`, file: mi.file, row: e.row });
       }
       if (!e.status) issues.push({ type: 'matrix-bad-status', severity: 'warning', message: `${mi.name} (ligne ${e.row}) : statut « ${e.rawStatus || '(vide)'} » non reconnu pour ${e.parentId} (attendu : C, PC, NC, N/A, TR).`, file: mi.file, row: e.row });
       const prev = seen.get(e.parentId);
@@ -248,7 +274,7 @@ function buildTraceability(input) {
   const verdictOf = new Map(tests.map(t => [t.key, t.verdict]));
   const knownIds = new Set(levels.flatMap(l => l.docs.flatMap(d => d.requirements.map(r => r.id))));
   for (const t of tests) for (const q of t.reqs) {
-    if (!knownIds.has(q.id)) issues.push({ type: 'test-unknown-req', severity: 'warning', message: `Test ${t.id} (${t.source}) : exigence ${q.id} introuvable dans les niveaux de spécification.`, test: t.key, file: t.file });
+    if (!knownIds.has(q.id) && !outOfScope.has(q.id)) issues.push({ type: 'test-unknown-req', severity: 'warning', message: `Test ${t.id} (${t.source}) : exigence ${q.id} introuvable dans les niveaux de spécification.`, test: t.key, file: t.file });
   }
 
   // 4. Couverture de chaque exigence
@@ -537,7 +563,7 @@ function buildTraceability(input) {
       const k = x.isLeaf ? x.testStatus : x.status;
       counts[k] = (counts[k] || 0) + 1;
     }
-    return { level: lv.index, doc: d.key, docName: d.name, total: list.length, applicable: list.length - notApplicable, notApplicable, counts, target: lv.index + 1 < L ? levels[lv.index + 1].name : (input.testsName || 'Tests') };
+    return { level: lv.index, doc: d.key, docName: d.name, total: list.length, applicable: list.length - notApplicable, notApplicable, outOfScope: /** @type {any} */ (d).excludedCount || 0, scopeFilter: /** @type {any} */ (d).scopeFilter || '', counts, target: lv.index + 1 < L ? levels[lv.index + 1].name : (input.testsName || 'Tests') };
   }));
 
   return {

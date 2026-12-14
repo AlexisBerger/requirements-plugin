@@ -70,7 +70,7 @@
           <span class="dname">${esc(d.name.split(/[\\/]/).pop())}</span>
           <span class="dpct">${pct} %</span>
           ${bar(st.counts, order, st.applicable)}
-          <span class="dsub">${st.total} exig.${st.notApplicable ? ` · ${st.notApplicable} non applic.` : ''}</span>
+          <span class="dsub">${st.total} exig.${st.notApplicable ? ` · ${st.notApplicable} non applic.` : ''}${st.outOfScope ? ` · <span title="Exclues par le filtre ${esc(st.scopeFilter)}">${st.outOfScope} hors périmètre</span>` : ''}</span>
         </button>`;
       }).join('');
       return `<div class="lvl"><div class="lname">${i + 1}. ${esc(lv.name)}</div>${docs || '<div class="muted">aucun document</div>'}</div>`;

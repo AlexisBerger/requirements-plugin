@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.28.0
+- Traçabilité : **filtre de périmètre `filter`** dans `traceability.json` (racine, niveau ou document) — ex. `"filter": "Product Version < 3"` : seules les exigences qui y répondent sont prises en compte ; les autres sont ignorées (ni couverture, ni incohérence, ni comptage ; « n hors périmètre » dans le tableau). Les lignes de matrice et les tests qui citent une exigence hors périmètre ne sont pas signalés comme inconnus.
+- Filtres : `<`, `<=`, `>`, `>=` comparent les numéros de version (`V2`, `v3.1`, `2.0.1`, `Version 2.5`, `3` = `3.0`).
+
 ## 1.27.0
 - Traçabilité : une exigence déclarée **C ou PC** dans la matrice mais qu'**aucune exigence enfant ni aucun test** ne couvre a le statut **« Déclarée sans lien »** (avertissement, couleur d'avertissement) au lieu de C ; elle n'est plus comptée comme conforme. L'incohérence correspondante passe en avertissement et ouvre la ligne de la matrice.
 
